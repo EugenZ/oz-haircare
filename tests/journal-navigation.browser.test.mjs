@@ -152,6 +152,51 @@ for (const locale of locales) {
     await page.getByRole("heading", { level: 1, name: second.title[locale.code], exact: true }).waitFor();
   });
 
+  test(`${locale.code}: Results loops with arrows and horizontal scrolling`, async (t) => {
+    const page = await browser.newPage({
+      viewport: { width: locale.code === "ru" ? 390 : 1280, height: 900 },
+    });
+    t.after(() => page.close());
+    assert.equal((await page.goto(`${baseUrl}/${locale.query}#gallery`)).status(), 200);
+    await page.waitForLoadState("networkidle");
+
+    const gallery = page.locator("#gallery");
+    const track = gallery.locator(".gallery-track[data-loop-ready]");
+    const slides = track.locator(".gallery-item:not([data-loop-copy])");
+    const previous = gallery.getByRole("button", { name: locale.code === "ru" ? "Предыдущее фото работы" : "Previous result photo" });
+    const next = gallery.getByRole("button", { name: locale.code === "ru" ? "Следующее фото работы" : "Next result photo" });
+
+    await track.scrollIntoViewIfNeeded();
+    const { width, height } = await track.boundingBox();
+    const slideCount = await slides.count();
+    assert.equal(slideCount, 7);
+    assert.equal(await track.locator('[data-loop-copy][aria-hidden="true"]').count(), 2);
+
+    const expectActiveSlide = async (index) => {
+      const slide = slides.nth(index).and(track.locator('[aria-hidden="false"]'));
+      await slide.waitFor();
+      await slide.locator("img").evaluate((image) => image.decode());
+      const bounds = await slide.boundingBox();
+      assert.deepEqual([bounds.width, bounds.height], [width, height]);
+      assert.ok(Math.abs(bounds.x - (await track.boundingBox()).x) < 1);
+    };
+
+    await expectActiveSlide(0);
+    await previous.click();
+    await expectActiveSlide(slideCount - 1);
+    await next.click();
+    await expectActiveSlide(0);
+    await next.click();
+    await expectActiveSlide(1);
+    await previous.click();
+    await expectActiveSlide(0);
+
+    await track.evaluate((element) => { element.scrollLeft = 0; });
+    await expectActiveSlide(slideCount - 1);
+    await track.evaluate((element) => { element.scrollLeft = element.scrollWidth; });
+    await expectActiveSlide(0);
+  });
+
   test(`${locale.code}: certificate heading stays on one line when it fits`, async (t) => {
     const page = await browser.newPage({ viewport: { width: 583, height: 844 } });
     t.after(() => page.close());
@@ -192,7 +237,7 @@ for (const locale of locales) {
       "expert-3.webp",
       "scalp-peelings.webp",
       "cold-reconstruction.webp",
-      "collagen-restoration.webp",
+      "trichology.jpg",
     ];
     const slider = page.getByRole("region", { name: labels.region });
     const image = slider.locator(".certificate-image");

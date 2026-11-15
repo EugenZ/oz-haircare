@@ -183,17 +183,16 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
 .instagram-strip .button-outline:hover { background: var(--cream); color: var(--clay); }
 
 .gallery { background: var(--paper); }
-.gallery-heading { align-items: end; display: flex; justify-content: space-between; }
-.gallery-heading > p { color: var(--ink-soft); font-size: 14px; line-height: 1.55; margin-bottom: 3px; max-width: 250px; }
-.gallery-grid { --gallery-gap: 18px; display: flex; flex-wrap: wrap; gap: var(--gallery-gap); margin-top: 62px; }
-/* Justified rows of three: width follows each photo's aspect ratio, so a row shares one height and collages are never cropped. */
-.gallery-item { aspect-ratio: var(--gallery-ratio); background: var(--surface-warm); flex: var(--gallery-ratio) 1 calc((100% - 2 * var(--gallery-gap)) * var(--gallery-ratio) / var(--gallery-row-ratio) - 1px); margin: 0; min-height: 0; min-width: 0; overflow: hidden; position: relative; }
-.gallery-item img { display: block; height: 100%; object-fit: cover; transition: transform .5s ease; width: 100%; }
-.gallery-item:hover img { transform: scale(1.03); }
-.gallery-image-tall { object-position: center 40%; }
-.gallery-image-wide { object-position: center; }
-.gallery-item::after { background: linear-gradient(to top, rgba(28, 22, 17, .42), transparent); bottom: 0; content: ""; height: 56px; left: 0; pointer-events: none; position: absolute; right: 0; }
-.gallery-item figcaption { bottom: 12px; z-index: 1; color: white; font-size: 10px; left: 14px; letter-spacing: .08em; position: absolute; text-transform: uppercase; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.gallery-carousel { margin: 54px auto 0; max-width: 660px; }
+.gallery-track { display: flex; overflow-x: auto; overscroll-behavior-x: none; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.gallery-track::-webkit-scrollbar { display: none; }
+.gallery-track:not([data-loop-ready]) > [data-loop-copy] { display: none; }
+/* Each comparison fills one frame and snaps into place after scrolling. */
+.gallery-item { aspect-ratio: 5 / 4; background: var(--cream); flex: 0 0 100%; margin: 0; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+.gallery-item img { height: 100%; object-fit: cover; width: 100%; }
+.gallery-nav { align-items: center; display: flex; gap: 16px; justify-content: center; margin-top: 16px; }
+.gallery-nav .gallery-nav-btn { height: 44px; width: 44px; }
+.gallery-position { color: var(--ink-soft); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
 
 .journal-heading { align-items: end; display: flex; justify-content: space-between; gap: 24px; }
 .journal-heading-actions { align-items: center; display: flex; flex-shrink: 0; flex-wrap: wrap; gap: 22px 28px; justify-content: flex-end; }
@@ -380,7 +379,6 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
   .service-card h3 { font-size: 34px; }
   .instagram-strip { grid-template-columns: 1fr 1fr; }
   .instagram-strip .button { justify-self: start; }
-  .gallery-grid { --gallery-gap: 14px; }
   .article-card { flex-basis: calc((100% - 18px) / 2); }
   .booking { gap: 50px; grid-template-columns: 1fr 1fr; }
   .site-footer { grid-template-columns: 1fr 1fr; }
@@ -429,7 +427,7 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
   .certificate-controls .about-slider-dots button:before { left: 50%; transform: translateX(-50%); }
   .process-row { gap: 24px 14px; grid-template-columns: 1fr 1fr; margin-top: 60px; }
   .process-step:last-child { grid-column: 1 / -1; }
-  .services-heading, .gallery-heading, .journal-heading { align-items: flex-start; flex-direction: column; gap: 25px; }
+  .services-heading, .journal-heading { align-items: flex-start; flex-direction: column; gap: 25px; }
   .heading-aside { max-width: 340px; }
   .services-list { margin-top: 44px; }
   .service-card { gap: 14px; grid-template-columns: 72px minmax(0, 1fr); padding: 20px 0; }
@@ -449,9 +447,7 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
   .services-footnote { align-items: flex-start; flex-direction: column; gap: 10px; }
   .instagram-strip { align-items: flex-start; display: flex; flex-direction: column; gap: 25px; }
   .instagram-copy { max-width: 360px; }
-  .gallery-grid { --gallery-gap: 12px; flex-direction: column; margin-top: 42px; }
-  .gallery-item { flex: none; width: 100%; }
-  .gallery-item:has(.gallery-image-tall) { aspect-ratio: 4 / 5; }
+  .gallery-carousel { margin-top: 32px; }
   .journal-carousel { margin-top: 42px; }
   .journal-heading-actions { align-items: flex-start; flex-direction: column; width: 100%; }
   .journal-nav { justify-content: flex-start; width: 100%; }

@@ -8,6 +8,7 @@ import {
   PointerEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useSyncExternalStore,
   useRef,
   useState,
@@ -121,15 +122,16 @@ const copy = {
     gallery: {
       label: "Работы",
       title: "Тактильный результат.",
-      text: "«До» и «после» показывают путь. Крупные планы — результат, который хочется потрогать: гладкость, блеск, движение.",
-      study: "изучение текстуры",
+      prevPhoto: "Предыдущее фото работы",
+      nextPhoto: "Следующее фото работы",
       alts: [
-        "Медно-рыжие волосы после процедуры: гладкие пряди с глубоким блеском",
+        "До и после: длинные золотистые волосы — сухие и пушистые до процедуры, гладкие и блестящие после",
+        "До и после: тёмные волосы — пушистые до процедуры, гладкие и блестящие после",
         "До и после: длинные тёмные волосы — пушистые и волнистые до процедуры, гладкие и прямые после",
         "До и после: каштановое каре — сухое и тусклое до, плотное и блестящее после",
         "До и после, вид сбоку: тусклые русые волосы — и гладкие, с пепельным отливом и блеском",
         "До и после: медные волосы — спутанные и пористые до, ровные и блестящие после",
-        "Длинные прямые волосы золотистого оттенка после процедуры, гладкие по всей длине",
+        "До и после: кожа головы под увеличением, с меньшим шелушением после",
       ],
     },
     journal: {
@@ -275,15 +277,16 @@ const copy = {
     gallery: {
       label: "Work",
       title: "A tactile result.",
-      text: "Before and after shows the journey. Close-ups show a result you can almost feel: smoothness, shine, movement.",
-      study: "texture study",
+      prevPhoto: "Previous result photo",
+      nextPhoto: "Next result photo",
       alts: [
-        "Copper-red hair after treatment: smooth lengths with a deep shine",
+        "Before and after: long golden hair, dry and frizzy before treatment, smooth and glossy after",
+        "Before and after: dark hair, frizzy before treatment, smooth and glossy after",
         "Before and after: long dark hair, frizzy and wavy before treatment, smooth and straight after",
         "Before and after: a brown bob, dry and dull before, dense and glossy after",
         "Before and after, side view: dull light-brown hair, then sleek with an ash tone and shine",
         "Before and after: copper hair, tangled and porous before, even and glossy after",
-        "Long, straight golden hair after treatment, smooth from roots to ends",
+        "Before and after: magnified scalp images showing less visible flaking",
       ],
     },
     journal: {
@@ -769,60 +772,49 @@ const extraServices = services.slice(4);
 
 
 // Alt texts live in copy.*.gallery.alts, in the same order.
-// Before/after collages are shown at their own aspect ratio so neither half is
-// cropped; portraits are framed at 2:3. Each row of three is justified by ratio.
-const GALLERY_PER_ROW = 3;
+// Position the photos with embedded labels so the labels stay inside the frame.
 const galleryImages = [
   {
-    src: "/gallery/copper-gloss-result.webp",
-    width: 764,
-    height: 1280,
-    ratio: 2 / 3,
-    className: "gallery-image gallery-image-tall",
+    src: "/gallery/golden-long-before-after.webp",
+    width: 1157,
+    height: 975,
+    position: "center bottom",
+  },
+  {
+    src: "/gallery/dark-gloss-before-after.webp",
+    width: 1199,
+    height: 811,
+    position: "40% center",
   },
   {
     src: "/gallery/dark-long-before-after.webp",
     width: 1206,
     height: 1100,
-    ratio: 1206 / 1100,
-    className: "gallery-image gallery-image-wide",
   },
   {
     src: "/gallery/brown-bob-before-after.webp",
     width: 1206,
     height: 876,
-    ratio: 1206 / 876,
-    className: "gallery-image gallery-image-wide",
   },
   {
     src: "/gallery/ash-brown-before-after.webp",
     width: 1113,
     height: 1094,
-    ratio: 1113 / 1094,
-    className: "gallery-image gallery-image-wide",
   },
   {
     src: "/gallery/copper-before-after.webp",
     width: 1106,
     height: 973,
-    ratio: 1106 / 973,
-    className: "gallery-image gallery-image-wide",
   },
   {
-    src: "/gallery/golden-long-result.webp",
-    width: 761,
-    height: 1240,
-    ratio: 2 / 3,
-    className: "gallery-image gallery-image-tall",
+    src: "/gallery/scalp-before-after.webp",
+    width: 1206,
+    height: 975,
   },
 ];
 
-function galleryRowRatio(index: number) {
-  const start = index - (index % GALLERY_PER_ROW);
-  return galleryImages
-    .slice(start, start + GALLERY_PER_ROW)
-    .reduce((sum, image) => sum + image.ratio, 0);
-}
+// Matching slides at each end let native swipes continue across the boundary.
+const gallerySlides = [galleryImages.length - 1, ...galleryImages.keys(), 0];
 
 // Previous about photo kept at /memory/about-salon.jpg.
 // Add another portrait by placing a file in public/ and appending it here.
@@ -950,10 +942,10 @@ const certificates: AboutPhoto[] = [
     },
   },
   {
-    src: "/certificates/collagen-restoration.webp",
+    src: "/certificates/trichology.jpg",
     alt: {
-      ru: "Сертификат Expert X по коллагеновому восстановлению волос",
-      en: "Expert X certificate in collagen hair restoration",
+      ru: "Сертификат Expert X по трихологии Ольги Жгировой",
+      en: "Expert X Trichology certificate awarded to Olga Zhgirova",
     },
   },
 ];
@@ -1200,8 +1192,39 @@ export default function Home({
   const [certificateIndex, setCertificateIndex] = useState(0);
   const aboutSwipeStart = useRef<number | null>(null);
   const certificateSwipeStart = useRef<number | null>(null);
+  const galleryTrackRef = useRef<HTMLDivElement>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
   const articlesGridRef = useRef<HTMLDivElement>(null);
   const [journalScroll, setJournalScroll] = useState({ canPrev: false, canNext: false });
+
+  const scrollGallery = (direction: -1 | 1) => {
+    const track = galleryTrackRef.current;
+    if (!track) return;
+    const width = track.getBoundingClientRect().width;
+    const current = Math.round(track.scrollLeft / width) - 1;
+    const next = (current + direction + galleryImages.length) % galleryImages.length;
+    track.scrollLeft = (next + 1) * width;
+  };
+
+  const updateGalleryScroll = (track: HTMLDivElement) => {
+    const width = track.getBoundingClientRect().width;
+    const position = track.scrollLeft;
+    const count = galleryImages.length;
+    const index = (Math.round(position / width) + count - 1) % count;
+
+    if (position < 1 || position > (count + 1) * width - 1) {
+      track.scrollLeft = (index + 1) * width;
+    }
+    setGalleryIndex(index);
+  };
+
+  useLayoutEffect(() => {
+    const track = galleryTrackRef.current;
+    if (!track) return;
+    // Show the first photo before hydration, then enable the loop before paint.
+    track.dataset.loopReady = "";
+    track.scrollLeft = track.getBoundingClientRect().width;
+  }, []);
 
   const updateJournalScroll = useCallback(() => {
     const el = articlesGridRef.current;
@@ -1729,39 +1752,65 @@ export default function Home({
       </section>
 
       <section className="gallery section-pad" id="gallery">
-        <div className="gallery-heading">
-          <div className="section-intro">
-            <p className="eyebrow">{t.gallery.label}</p>
-            <h2>{t.gallery.title}</h2>
-          </div>
-          <p>{t.gallery.text}</p>
+        <div className="section-intro">
+          <p className="eyebrow">{t.gallery.label}</p>
+          <h2 id="gallery-title">{t.gallery.title}</h2>
         </div>
-        <div className="gallery-grid">
-          {galleryImages.map((image, index) => (
-            <figure
-              className={"gallery-item gallery-item-" + (index + 1)}
-              key={image.src}
-              style={
-                {
-                  "--gallery-ratio": image.ratio,
-                  "--gallery-row-ratio": galleryRowRatio(index),
-                } as CSSProperties
-              }
+        <div className="gallery-carousel" role="region" aria-roledescription="carousel" aria-labelledby="gallery-title">
+          <div
+            className="gallery-track"
+            id="gallery-track"
+            ref={galleryTrackRef}
+            onScroll={(event) => updateGalleryScroll(event.currentTarget)}
+          >
+            {gallerySlides.map((index, slot) => {
+              const image = galleryImages[index];
+              const isCopy = slot === 0 || slot === gallerySlides.length - 1;
+              return (
+                <figure
+                  className="gallery-item"
+                  key={isCopy ? `${image.src}-copy` : image.src}
+                  data-loop-copy={isCopy ? "" : undefined}
+                  aria-hidden={isCopy || index !== galleryIndex}
+                >
+                  <img
+                    src={image.src}
+                    alt={isCopy ? "" : t.gallery.alts[index]}
+                    width={image.width}
+                    height={image.height}
+                    style={image.position ? { objectPosition: image.position } : undefined}
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                  />
+                </figure>
+              );
+            })}
+          </div>
+          <div className="gallery-nav">
+            <button
+              type="button"
+              className="about-nav-btn gallery-nav-btn"
+              aria-label={t.gallery.prevPhoto}
+              aria-controls="gallery-track"
+              onClick={() => scrollGallery(-1)}
             >
-              <img
-                src={image.src}
-                alt={t.gallery.alts[index]}
-                className={image.className}
-                width={image.width}
-                height={image.height}
-                loading="lazy"
-                decoding="async"
-              />
-              <figcaption>
-                {String(index + 1).padStart(2, "0")} / {t.gallery.study}
-              </figcaption>
-            </figure>
-          ))}
+              <span aria-hidden="true">‹</span>
+            </button>
+            <span className="gallery-position" aria-live="polite">
+              {galleryIndex + 1} / {galleryImages.length}
+              <span className="sr-only">. {t.gallery.alts[galleryIndex]}</span>
+            </span>
+            <button
+              type="button"
+              className="about-nav-btn gallery-nav-btn"
+              aria-label={t.gallery.nextPhoto}
+              aria-controls="gallery-track"
+              onClick={() => scrollGallery(1)}
+            >
+              <span aria-hidden="true">›</span>
+            </button>
+          </div>
         </div>
       </section>
 

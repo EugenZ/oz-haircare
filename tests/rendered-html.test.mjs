@@ -106,39 +106,29 @@ test("server-renders the bilingual ROOT / RITUAL site", async () => {
 });
 
 test("renders the before/after gallery from local photos with aligned alt texts", async () => {
-  const html = await (await render()).text();
-  const gallery = html.slice(html.indexOf('id="gallery"'), html.indexOf('id="journal"'));
-  const sources = [...gallery.matchAll(/<img[^>]*src="(\/gallery\/[a-z0-9-]+\.webp)"/g)].map((match) => match[1]);
-  assert.deepEqual(sources, [
-    "/gallery/copper-gloss-result.webp",
+  const expected = [
+    "/gallery/golden-long-before-after.webp",
+    "/gallery/dark-gloss-before-after.webp",
     "/gallery/dark-long-before-after.webp",
     "/gallery/brown-bob-before-after.webp",
     "/gallery/ash-brown-before-after.webp",
     "/gallery/copper-before-after.webp",
-    "/gallery/golden-long-result.webp",
-  ]);
-  assert.doesNotMatch(gallery, /images\.unsplash\.com/);
-  assert.doesNotMatch(gallery, /не только на картинку «до и после»/);
-  assert.match(gallery, /«До» и «после» показывают путь/);
-  assert.match(gallery, /06(<!-- -->)? \/ (<!-- -->)?изучение текстуры/);
-  for (const img of gallery.match(/<img[^>]*>/g) ?? []) {
-    assert.match(img, /alt="[^"]{12,}"/);
-    assert.match(img, /width="\d+"/);
-    assert.match(img, /height="\d+"/);
-  }
+    "/gallery/scalp-before-after.webp",
+  ];
 
-  const [page, css] = await Promise.all([
-    readFile(new URL("app/home-client.tsx", projectRoot), "utf8"),
-    readFile(new URL("app/globals.css", projectRoot), "utf8"),
-  ]);
-  const imageCount = (page.match(/src: "\/gallery\//g) ?? []).length;
-  const altCounts = [...page.matchAll(/gallery: \{[\s\S]*?alts: \[([\s\S]*?)\]/g)].map(
-    (match) => (match[1].match(/^\s*"/gm) ?? []).length,
-  );
-  assert.equal(imageCount, 6);
-  assert.deepEqual(altCounts, [6, 6]);
-  assert.match(css, /\.gallery-item \{[^}]*aspect-ratio: var\(--gallery-ratio\)/);
-  assert.match(css, /var\(--gallery-row-ratio\)/);
+  for (const [path, altPrefix] of [["/", "До и после"], ["/?lang=en", "Before and after"]]) {
+    const html = await (await render(path)).text();
+    const gallery = html.slice(html.indexOf('id="gallery"'), html.indexOf('id="journal"'));
+    assert.doesNotMatch(gallery, /В каждой паре слева|In each pair, the left photo/);
+    const images = (gallery.match(/<img[^>]*>/g) ?? []).filter((image) => !image.includes('alt=""'));
+    assert.deepEqual(images.map((image) => image.match(/\bsrc="([^"]+)"/)?.[1]), expected);
+    assert.equal(new Set(images.map((image) => image.match(/\balt="([^"]+)"/)?.[1])).size, expected.length);
+    for (const image of images) {
+      assert.ok(image.includes(`alt="${altPrefix}`));
+      assert.match(image, /width="\d+"/);
+      assert.match(image, /height="\d+"/);
+    }
+  }
 });
 
 test("renders a full journal article page from content/journal.json", async () => {
