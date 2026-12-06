@@ -16,6 +16,7 @@ import { SiteBrand } from "@/app/site-brand";
 import { SiteHeader, siteHeaderCopy } from "@/app/site-header";
 import type { JournalArticle } from "@/lib/articles";
 import { homeHref, journalArticlePath, localizeArticle } from "@/lib/i18n";
+import { ADDRESS_MAPS_URL } from "@/lib/messages";
 import { TIME_SLOTS } from "@/lib/slots";
 
 type Language = "ru" | "en";
@@ -144,7 +145,7 @@ const copy = {
       title: "Начнём с",
       titleEm: "разговора.",
       text: "Выберите дату и время, оставьте контакты — я подтвержу запись и задам несколько вопросов перед встречей.",
-      location: "Лос Анджелес · очно",
+      address: "22122 Sherman Way #104, Canoga Park, CA 91303",
       schedule: "Пн–Сб · 10:00–18:00",
       date: "Дата",
       time: "Время",
@@ -297,7 +298,7 @@ const copy = {
       title: "Let’s start with a",
       titleEm: "conversation.",
       text: "Choose a date and time, leave your details — I will confirm the visit and ask a few questions beforehand.",
-      location: "Los Angeles · in person",
+      address: "22122 Sherman Way #104, Canoga Park, CA 91303",
       schedule: "Mon–Sat · 10AM–6PM",
       date: "Date",
       time: "Time",
@@ -1848,7 +1849,9 @@ export default function Home({
           </h2>
           <p>{t.booking.text}</p>
           <div className="booking-details">
-            <span>{t.booking.location}</span>
+            <a href={ADDRESS_MAPS_URL} target="_blank" rel="noreferrer">
+              {t.booking.address} <span>↗</span>
+            </a>
             <span>{t.booking.schedule}</span>
           </div>
         </div>

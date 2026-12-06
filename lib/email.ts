@@ -15,7 +15,7 @@
 // booking page for Apple Calendar). Times are written in UTC so every calendar
 // shows the Los Angeles slot correctly.
 
-import { formatSlot, LOCATION, type Language } from "./messages";
+import { ADDRESS, formatSlot, type Language } from "./messages";
 import { addMinutesToClock, MEETING_MINUTES, utcStamp, zonedToUtc } from "./time";
 
 export type { Language } from "./messages";
@@ -160,7 +160,7 @@ export function buildInviteFromPayload(
     `${lang === "ru" ? "Услуга" : "Service"}: ${service}`,
     `${lang === "ru" ? "Сообщение" : "Message"}: ${payload.message?.trim() || "—"}`,
   ].join("\n");
-  const location = LOCATION[lang];
+  const location = ADDRESS;
   const calendarUrl = buildCalendarInviteUrl({
     title,
     start,
@@ -319,13 +319,13 @@ export function clientReceivedEmail(payload: BookingPayload, siteUrl?: string): 
     ? {
         subject: `Request received · OZ SPA · ${slot}`,
         html: `<p>Thank you, ${esc(payload.name)}! Your request has been received.</p>
-          <p>${esc(slot)} · ${esc(LOCATION.en)}</p>
+          <p>${esc(slot)} · ${esc(ADDRESS)}</p>
           <p>Olga will check the time and confirm your visit. You'll get the confirmation with a calendar invite.</p>${home}`,
       }
     : {
         subject: `Заявка получена · OZ SPA · ${slot}`,
         html: `<p>Спасибо, ${esc(payload.name)}! Ваша заявка получена.</p>
-          <p>${esc(slot)} · ${esc(LOCATION.ru)}</p>
+          <p>${esc(slot)} · ${esc(ADDRESS)}</p>
           <p>Ольга проверит время и подтвердит запись — вы получите подтверждение с приглашением в календарь.</p>${home}`,
       };
 }
@@ -347,7 +347,7 @@ export function clientConfirmedEmail(
     ? {
         subject: `Visit confirmed · OZ SPA · ${slot}`,
         html: `<p>${esc(payload.name)}, your visit is confirmed.</p>
-          <p><strong>${esc(slot)}</strong> · ${esc(LOCATION.en)}</p>
+          <p><strong>${esc(slot)}</strong> · ${esc(ADDRESS)}</p>
           ${calendars}
           <p style="color:#8a8a8a;font-size:12px">The invite is also attached (.ics). Booking details: ${link(links.viewUrl, links.viewUrl)}</p>`,
         attachments,
@@ -355,7 +355,7 @@ export function clientConfirmedEmail(
     : {
         subject: `Запись подтверждена · OZ SPA · ${slot}`,
         html: `<p>${esc(payload.name)}, ваша запись подтверждена.</p>
-          <p><strong>${esc(slot)}</strong> · ${esc(LOCATION.ru)}</p>
+          <p><strong>${esc(slot)}</strong> · ${esc(ADDRESS)}</p>
           ${calendars}
           <p style="color:#8a8a8a;font-size:12px">Приглашение также во вложении (.ics). Детали записи: ${link(links.viewUrl, links.viewUrl)}</p>`,
         attachments,
@@ -375,13 +375,13 @@ export function clientProposalEmail(
     ? {
         subject: `New time suggested · OZ SPA · ${slot}`,
         html: `<p>${esc(payload.name)}, unfortunately ${esc(requested)} doesn't work.</p>
-          <p>Olga suggests <strong>${esc(slot)}</strong> · ${esc(LOCATION.en)}.</p>
+          <p>Olga suggests <strong>${esc(slot)}</strong> · ${esc(ADDRESS)}.</p>
           <p style="margin-top:16px">${link(viewUrl, "Accept or decline →")}</p>`,
       }
     : {
         subject: `Предложено другое время · OZ SPA · ${slot}`,
         html: `<p>${esc(payload.name)}, к сожалению, ${esc(requested)} не получится.</p>
-          <p>Ольга предлагает <strong>${esc(slot)}</strong> · ${esc(LOCATION.ru)}.</p>
+          <p>Ольга предлагает <strong>${esc(slot)}</strong> · ${esc(ADDRESS)}.</p>
           <p style="margin-top:16px">${link(viewUrl, "Принять или отказаться →")}</p>`,
       };
 }

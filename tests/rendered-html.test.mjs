@@ -100,6 +100,8 @@ test("server-renders the bilingual ROOT / RITUAL site", async () => {
   assert.match(html, /id="journal"/);
   assert.match(html, /id="booking"/);
   assert.match(html, /class="booking-form"/);
+  assert.match(html, /22122 Sherman Way #104, Canoga Park, CA 91303/);
+  assert.match(html, /google\.com\/maps\/search\/\?api=1&amp;query=22122%20Sherman%20Way%20%23104/);
   assert.match(html, /id="service-01"/);
   assert.match(html, /class="service-subitems"/);
   assert.match(html, /service-subitem-head/);

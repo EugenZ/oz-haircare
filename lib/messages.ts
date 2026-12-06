@@ -7,10 +7,12 @@ export type Language = "ru" | "en";
 export type Localized = { ru: string; en: string };
 
 export const PRACTICE_NAME = "OZ SPA";
-export const LOCATION: Localized = {
-  ru: "Лос Анджелес · очно",
-  en: "Los Angeles · in person",
-};
+// The practice's street address — shown on the booking page, in confirm /
+// proposal messages, and as the calendar-event location. Addresses are not
+// translated, so one string serves both languages.
+export const ADDRESS = "22122 Sherman Way #104, Canoga Park, CA 91303, USA";
+// Google Maps search link for the address (no API key needed).
+export const ADDRESS_MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ADDRESS)}`;
 
 export function pickLanguage(value: unknown): Language {
   return value === "en" ? "en" : "ru";
@@ -43,7 +45,7 @@ export function clientMessageText(
   const { name, language, slot, previousSlot, url } = input;
   if (language === "en") {
     if (kind === "confirmed") {
-      return `Hi ${name}! Olga (${PRACTICE_NAME}) confirmed your visit: ${slot}, ${LOCATION.en}. Details and add to calendar: ${url}`;
+      return `Hi ${name}! Olga (${PRACTICE_NAME}) confirmed your visit: ${slot}, ${ADDRESS}. Details and add to calendar: ${url}`;
     }
     if (kind === "proposed") {
       return `Hi ${name}! Unfortunately ${previousSlot ?? "the requested time"} doesn't work. Olga (${PRACTICE_NAME}) suggests ${slot}. Please accept or decline here: ${url}`;
@@ -51,7 +53,7 @@ export function clientMessageText(
     return `Hi ${name}! Unfortunately Olga (${PRACTICE_NAME}) can't see you at ${slot}. You're welcome to pick another time: ${url}`;
   }
   if (kind === "confirmed") {
-    return `Здравствуйте, ${name}! Ольга (${PRACTICE_NAME}) подтвердила вашу запись: ${slot}, ${LOCATION.ru}. Детали добавить в календарь: ${url}`;
+    return `Здравствуйте, ${name}! Ольга (${PRACTICE_NAME}) подтвердила вашу запись: ${slot}, ${ADDRESS}. Детали добавить в календарь: ${url}`;
   }
   if (kind === "proposed") {
     return `Здравствуйте, ${name}! К сожалению, ${previousSlot ?? "выбранное время"} не получится. Ольга (${PRACTICE_NAME}) предлагает ${slot}. Подтвердите или отклоните: ${url}`;
