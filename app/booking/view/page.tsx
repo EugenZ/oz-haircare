@@ -12,7 +12,7 @@ import {
   toPayload,
 } from "@/lib/bookings";
 import { buildInviteFromPayload } from "@/lib/email";
-import { formatSlot, LOCATION, pickLanguage, viewCopy } from "@/lib/messages";
+import { ADDRESS, ADDRESS_MAPS_URL, formatSlot, pickLanguage, viewCopy } from "@/lib/messages";
 import { BookingNotice, BookingShell, firstParam } from "../booking-shell";
 
 export const dynamic = "force-dynamic";
@@ -82,7 +82,11 @@ export default async function ViewBookingPage({ searchParams }: Props) {
         <dt>{row.status === "proposed" ? viewCopy.requested[lang] : viewCopy.when[lang]}</dt>
         <dd>{formatSlot(row.date, row.time, lang)}</dd>
         <dt>{viewCopy.where[lang]}</dt>
-        <dd>{LOCATION[lang]}</dd>
+        <dd>
+          <a href={ADDRESS_MAPS_URL} target="_blank" rel="noreferrer">
+            {ADDRESS}
+          </a>
+        </dd>
       </dl>
 
       {row.status === "pending" ? <p>{viewCopy.pending[lang]}</p> : null}

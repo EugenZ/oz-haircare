@@ -100,6 +100,8 @@ test("server-renders the bilingual ROOT / RITUAL site", async () => {
   assert.match(html, /id="journal"/);
   assert.match(html, /id="booking"/);
   assert.match(html, /class="booking-form"/);
+  assert.match(html, /22122 Sherman Way #104, Canoga Park, CA 91303/);
+  assert.match(html, /google\.com\/maps\/search\/\?api=1&amp;query=22122%20Sherman%20Way%20%23104/);
   assert.match(html, /id="service-01"/);
   assert.match(html, /class="service-subitems"/);
   assert.match(html, /service-subitem-head/);
@@ -197,6 +199,34 @@ test("renders the home page and journal articles in English via ?lang=en", async
   assert.match(article, /<a href="\/\?lang=en#about">About<\/a>/);
   assert.match(article, /href="\/\?lang=en#journal"[^>]*>Back to journal/);
   assert.match(languageSwitch(article), /<a class="is-active" href="\/journal\/why-hair-loses-freshness\?lang=en" hrefLang="en"/);
+});
+
+test("renders the bilingual privacy policy at /privacy and links it from home", async () => {
+  const ru = await render("/privacy");
+  assert.equal(ru.status, 200);
+  const ruHtml = await ru.text();
+  assert.match(ruHtml, /<title>Политика конфиденциальности · OZ SPA<\/title>/);
+  assert.match(ruHtml, /<h1>Политика конфиденциальности<\/h1>/);
+  assert.match(ruHtml, /Какие данные мы собираем/);
+  assert.match(ruHtml, /Редакция от 6 декабря 2026 года/);
+  assert.match(languageSwitch(ruHtml), /<a class="is-active" href="\/privacy" hrefLang="ru"/);
+  assert.match(languageSwitch(ruHtml), /href="\/privacy\?lang=en" hrefLang="en"/);
+
+  const en = await render("/privacy?lang=en");
+  assert.equal(en.status, 200);
+  const enHtml = await en.text();
+  assert.match(enHtml, /<title>Privacy Policy · OZ SPA<\/title>/);
+  assert.match(enHtml, /<h1>Privacy Policy<\/h1>/);
+  assert.match(enHtml, /What data we collect/);
+  assert.doesNotMatch(enHtml, /Какие данные мы собираем/);
+
+  const home = await (await render("/")).text();
+  assert.match(home, /class="form-privacy-link" href="\/privacy">персональных данных/);
+  assert.match(home, /class="footer-privacy" href="\/privacy">Политика конфиденциальности/);
+
+  const homeEn = await (await render("/?lang=en")).text();
+  assert.match(homeEn, /class="form-privacy-link" href="\/privacy\?lang=en">personal data/);
+  assert.match(homeEn, /class="footer-privacy" href="\/privacy\?lang=en">Privacy policy/);
 });
 
 test("ships English copy for every bundled journal article", async () => {

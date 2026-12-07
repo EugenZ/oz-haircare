@@ -55,7 +55,10 @@ Calendar** для «Записи на встречу», а также отпра
    - «Authorize credentials» → «Exchange code for tokens».
    - **Поставьте галочку «Include a refresh token in the response»** и
      скопируйте `refresh_token` (он длинный, начинается на `1//…`).
-   - Refresh token живёт долго (не истекает), им и работаем на сервере.
+   - **Важно:** пока consent screen в статусе **Testing**, Google инвалидирует
+     refresh token через 7 дней — его придётся перевыпустить раз в неделю.
+     Чтобы токен жил постоянно, переведите consent screen в **In production**
+     (см. Troubleshooting ниже); для личного календаря верификация не нужна.
 6. **Записать секреты в `.env.local`** (уже есть заготовки):
    ```
    GOOGLE_OAUTH_CLIENT_ID=…
@@ -78,6 +81,30 @@ Calendar** для «Записи на встречу», а также отпра
   например Resend) — Gmail API тогда не нужен.
 - **События в календаре** не требуют этой верификации — `calendar` scope
   достаточно, события создаются сразу.
+
+## Troubleshooting: `invalid_grant` при обмене refresh token
+
+Если в логах `token exchange failed: 400 {"error":"invalid_grant",…}` —
+availability и подтверждение не могут достучаться до Calendar (форма при этом
+работает fail-open: показывает все слоты, запись не блокируется).
+
+`invalid_grant` означает, что refresh token истёк или отозван (перепутанный
+client secret дал бы `invalid_client`). Типичная причина — consent screen в
+статусе **Testing**: в этом статусе Google гасит refresh token через 7 дней.
+
+Что делать:
+
+1. Переведите consent screen в **In production** (APIs & Services → OAuth
+   consent screen → Publish app), чтобы токены не протухали неделю за неделей.
+   Предупреждение «приложение не проверено» для личного инструмента — ожидаемо.
+2. Перевыпустите refresh token через OAuth Playground (шаг 5 выше): тот же
+   Client ID/secret, scope `https://www.googleapis.com/auth/calendar`, галочка
+   «Include a refresh token», скопируйте новый `refresh_token` (`1//…`).
+3. Замените `GOOGLE_OAUTH_REFRESH_TOKEN` в `.env.local` и перезапустите dev
+   server (на проде — обновите secret в Workers Builds).
+
+Токен также отзывается, если сменить пароль аккаунта или отозвать доступ на
+https://myaccount.google.com/permissions — в этом случае те же шаги 2–3.
 
 ## Переменные окружения (кратко)
 
