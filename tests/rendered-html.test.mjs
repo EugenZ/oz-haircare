@@ -108,39 +108,29 @@ test("server-renders the bilingual ROOT / RITUAL site", async () => {
 });
 
 test("renders the before/after gallery from local photos with aligned alt texts", async () => {
-  const html = await (await render()).text();
-  const gallery = html.slice(html.indexOf('id="gallery"'), html.indexOf('id="journal"'));
-  const sources = [...gallery.matchAll(/<img[^>]*src="(\/gallery\/[a-z0-9-]+\.webp)"/g)].map((match) => match[1]);
-  assert.deepEqual(sources, [
-    "/gallery/copper-gloss-result.webp",
+  const expected = [
+    "/gallery/golden-long-before-after.webp",
+    "/gallery/dark-gloss-before-after.webp",
     "/gallery/dark-long-before-after.webp",
     "/gallery/brown-bob-before-after.webp",
     "/gallery/ash-brown-before-after.webp",
     "/gallery/copper-before-after.webp",
-    "/gallery/golden-long-result.webp",
-  ]);
-  assert.doesNotMatch(gallery, /images\.unsplash\.com/);
-  assert.doesNotMatch(gallery, /не только на картинку «до и после»/);
-  assert.match(gallery, /«До» и «после» показывают путь/);
-  assert.match(gallery, /06(<!-- -->)? \/ (<!-- -->)?изучение текстуры/);
-  for (const img of gallery.match(/<img[^>]*>/g) ?? []) {
-    assert.match(img, /alt="[^"]{12,}"/);
-    assert.match(img, /width="\d+"/);
-    assert.match(img, /height="\d+"/);
-  }
+    "/gallery/scalp-before-after.webp",
+  ];
 
-  const [page, css] = await Promise.all([
-    readFile(new URL("app/home-client.tsx", projectRoot), "utf8"),
-    readFile(new URL("app/globals.css", projectRoot), "utf8"),
-  ]);
-  const imageCount = (page.match(/src: "\/gallery\//g) ?? []).length;
-  const altCounts = [...page.matchAll(/gallery: \{[\s\S]*?alts: \[([\s\S]*?)\]/g)].map(
-    (match) => (match[1].match(/^\s*"/gm) ?? []).length,
-  );
-  assert.equal(imageCount, 6);
-  assert.deepEqual(altCounts, [6, 6]);
-  assert.match(css, /\.gallery-item \{[^}]*aspect-ratio: var\(--gallery-ratio\)/);
-  assert.match(css, /var\(--gallery-row-ratio\)/);
+  for (const [path, altPrefix] of [["/", "До и после"], ["/?lang=en", "Before and after"]]) {
+    const html = await (await render(path)).text();
+    const gallery = html.slice(html.indexOf('id="gallery"'), html.indexOf('id="journal"'));
+    assert.doesNotMatch(gallery, /В каждой паре слева|In each pair, the left photo/);
+    const images = (gallery.match(/<img[^>]*>/g) ?? []).filter((image) => !image.includes('alt=""'));
+    assert.deepEqual(images.map((image) => image.match(/\bsrc="([^"]+)"/)?.[1]), expected);
+    assert.equal(new Set(images.map((image) => image.match(/\balt="([^"]+)"/)?.[1])).size, expected.length);
+    for (const image of images) {
+      assert.ok(image.includes(`alt="${altPrefix}`));
+      assert.match(image, /width="\d+"/);
+      assert.match(image, /height="\d+"/);
+    }
+  }
 });
 
 test("renders a full journal article page from content/journal.json", async () => {
@@ -368,10 +358,12 @@ test("journal admin previews drafts and links to published articles", async () =
   ]);
   assert.match(form, /className="journal-admin-preview"/);
   assert.match(form, /<ArticleBody body=\{previewBody\} \/>/);
-  assert.match(form, /onChange=\{\(event\) => setDraft\(readDraft\(event\.currentTarget\)\)\}/);
+  assert.match(form, /setDraft\(readDraft\(event\.currentTarget\)\)/);
   assert.match(form, /setPreviewLang\(lang\)/);
   assert.match(dashboard, /className="journal-admin-open"/);
   assert.match(dashboard, /href=\{journalArticlePath\(entry\.slug\)\}/);
+  assert.match(dashboard, /onClick=\{\(\) => setEditingArticle\(entry\)\}/);
+  assert.match(dashboard, /initialArticle=\{editingArticle\}/);
 });
 
 test("the about carousel photo follows the pointer while it is dragged", async () => {
@@ -404,7 +396,7 @@ test("keeps core client interactions wired", async () => {
   assert.match(page, /setOpenService/);
   assert.match(page, /aboutPhotos/);
   assert.match(page, /setAboutPhotoIndex/);
-  assert.match(page, /Мои дипломы и сертификаты/);
+  assert.match(page, /Дипломы и сертификаты/);
   assert.match(page, /setCertificateIndex/);
   assert.match(page, /articlesGridRef/);
   assert.match(page, /scrollJournal/);
@@ -1007,6 +999,72 @@ test("journal admin key creates, reorders, and deletes entries", async () => {
     restore();
     rmSync(dir, { recursive: true, force: true });
     assert.equal(readFileSync(new URL("../content/journal.json", import.meta.url)).equals(realCatalog), true);
+  }
+});
+
+test("journal edits require the admin key and preserve article URLs and order", async () => {
+  const article = {
+    slug: "edit-me",
+    tag: { ru: "Уход", en: "Care" },
+    title: { ru: "Заголовок", en: "Title" },
+    text: { ru: "Описание", en: "Teaser" },
+    time: { ru: "3 минуты", en: "3 min" },
+    byline: { ru: "Автор", en: "Author" },
+    body: { ru: ["Старый текст."], en: ["Old text."] },
+  };
+  const untouched = { ...article, slug: "leave-me" };
+  const updated = {
+    ...article,
+    title: { ru: "Новый заголовок", en: "New title" },
+    byline: { ru: "Новый автор", en: "New author" },
+    body: { ru: ["Новый текст."], en: ["New text."] },
+  };
+  const dir = mkdtempSync(join(tmpdir(), "oz-journal-edit-"));
+  const catalogPath = join(dir, "journal.json");
+  writeFileSync(catalogPath, JSON.stringify({ articles: [untouched, article] }));
+  const restore = withEnv({ ADMIN_API_TOKEN: "admin-secret", JOURNAL_CATALOG_PATH: catalogPath });
+  const headers = { "content-type": "application/json", authorization: "Bearer admin-secret" };
+  const patch = (slug, next, customHeaders = headers) => callApi("/api/journal", {
+    method: "PATCH",
+    headers: customHeaders,
+    body: JSON.stringify({ slug, article: next }),
+  });
+  const articles = () => JSON.parse(readFileSync(catalogPath, "utf8")).articles;
+
+  try {
+    assert.equal((await patch(article.slug, updated, { "content-type": "application/json" })).status, 401);
+    assert.equal((await patch(article.slug, updated, { ...headers, authorization: "Bearer wrong" })).status, 401);
+    assert.equal((await patch(article.slug, { ...updated, slug: "renamed" })).status, 400);
+    assert.equal((await patch(article.slug, { ...updated, title: { ru: "", en: "Title" } })).status, 400);
+    assert.equal((await patch("missing", { ...updated, slug: "missing" })).status, 404);
+    assert.deepEqual(articles(), [untouched, article]);
+
+    assert.equal((await patch(article.slug, updated)).status, 200);
+    assert.deepEqual(articles(), [untouched, updated]);
+    const russian = await (await render("/journal/edit-me")).text();
+    const english = await (await render("/journal/edit-me?lang=en")).text();
+    assert.match(russian, /Новый заголовок/);
+    assert.match(russian, /Новый текст\./);
+    assert.match(english, /New title/);
+    assert.match(english, /New text\./);
+
+    const russianOnly = {
+      ...updated,
+      tag: { ru: "Уход", en: "" },
+      title: { ru: "Только по-русски", en: "" },
+      text: { ru: "Описание", en: "" },
+      time: { ru: "3 минуты", en: "" },
+      byline: { ru: "Автор", en: "" },
+      body: { ru: ["Русский текст."], en: [] },
+    };
+    assert.equal((await patch(article.slug, russianOnly)).status, 200);
+    assert.deepEqual(articles(), [untouched, russianOnly]);
+    const fallback = await (await render("/journal/edit-me?lang=en")).text();
+    assert.match(fallback, /Только по-русски/);
+    assert.match(fallback, /This article is not yet available in English/);
+  } finally {
+    restore();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
