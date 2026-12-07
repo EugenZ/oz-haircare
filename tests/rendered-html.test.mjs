@@ -201,6 +201,34 @@ test("renders the home page and journal articles in English via ?lang=en", async
   assert.match(languageSwitch(article), /<a class="is-active" href="\/journal\/why-hair-loses-freshness\?lang=en" hrefLang="en"/);
 });
 
+test("renders the bilingual privacy policy at /privacy and links it from home", async () => {
+  const ru = await render("/privacy");
+  assert.equal(ru.status, 200);
+  const ruHtml = await ru.text();
+  assert.match(ruHtml, /<title>Политика конфиденциальности · OZ SPA<\/title>/);
+  assert.match(ruHtml, /<h1>Политика конфиденциальности<\/h1>/);
+  assert.match(ruHtml, /Какие данные мы собираем/);
+  assert.match(ruHtml, /Редакция от 6 декабря 2026 года/);
+  assert.match(languageSwitch(ruHtml), /<a class="is-active" href="\/privacy" hrefLang="ru"/);
+  assert.match(languageSwitch(ruHtml), /href="\/privacy\?lang=en" hrefLang="en"/);
+
+  const en = await render("/privacy?lang=en");
+  assert.equal(en.status, 200);
+  const enHtml = await en.text();
+  assert.match(enHtml, /<title>Privacy Policy · OZ SPA<\/title>/);
+  assert.match(enHtml, /<h1>Privacy Policy<\/h1>/);
+  assert.match(enHtml, /What data we collect/);
+  assert.doesNotMatch(enHtml, /Какие данные мы собираем/);
+
+  const home = await (await render("/")).text();
+  assert.match(home, /class="form-privacy-link" href="\/privacy">персональных данных/);
+  assert.match(home, /class="footer-privacy" href="\/privacy">Политика конфиденциальности/);
+
+  const homeEn = await (await render("/?lang=en")).text();
+  assert.match(homeEn, /class="form-privacy-link" href="\/privacy\?lang=en">personal data/);
+  assert.match(homeEn, /class="footer-privacy" href="\/privacy\?lang=en">Privacy policy/);
+});
+
 test("ships English copy for every bundled journal article", async () => {
   const { articles } = JSON.parse(await readFile(new URL("content/journal.json", projectRoot), "utf8"));
   for (const article of articles) {

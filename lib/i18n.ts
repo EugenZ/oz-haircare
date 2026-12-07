@@ -20,6 +20,11 @@ export function journalArticlePath(slug: string, lang?: ArticleLanguage): string
   return lang === "en" ? `${base}?lang=en` : base;
 }
 
+/** Privacy policy URL that keeps the language. */
+export function privacyHref(lang: ArticleLanguage): string {
+  return lang === "en" ? "/privacy?lang=en" : "/privacy";
+}
+
 export type LocalizedArticle = {
   /** Language the copy is actually in: Russian when the requested one is missing. */
   lang: ArticleLanguage;
