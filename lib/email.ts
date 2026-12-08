@@ -16,6 +16,7 @@
 // shows the Los Angeles slot correctly.
 
 import { ADDRESS, formatSlot, type Language } from "./messages";
+import { formatDuration, serviceMinutes } from "./services";
 import { addMinutesToClock, MEETING_MINUTES, utcStamp, zonedToUtc } from "./time";
 
 export type { Language } from "./messages";
@@ -61,9 +62,14 @@ export type SendResult = {
   error?: string;
 };
 
-// Build start/end datetimes from the chosen day + slot.
-export function toEventDates(date: string, time: string): { start: string; end: string } {
-  const end = addMinutesToClock(time, MEETING_MINUTES);
+// Build start/end datetimes from the chosen day + slot + treatment duration
+// (default one hour when the caller doesn't know it).
+export function toEventDates(
+  date: string,
+  time: string,
+  minutes: number = MEETING_MINUTES,
+): { start: string; end: string } {
+  const end = addMinutesToClock(time, minutes);
   return { start: `${date}T${time}:00`, end: `${date}T${end}:00` };
 }
 
@@ -145,12 +151,15 @@ export function buildInviteFromPayload(
   payload: BookingPayload,
   fallbackTitle?: string,
 ): BookingInvite {
-  const { start, end } = toEventDates(payload.date, payload.time);
   const lang = payload.language ?? "ru";
   const service =
     payload.service?.trim() ||
     fallbackTitle ||
     (lang === "en" ? "Consultation" : "Запись на встречу");
+  // The calendar event / .ics lasts as long as the chosen treatment
+  // (lib/services.ts); unknown labels fall back to one hour.
+  const minutes = serviceMinutes(service);
+  const { start, end } = toEventDates(payload.date, payload.time, minutes);
   const title = `OZ SPA · ${service}`;
   const description = [
     `${lang === "ru" ? "Клиент" : "Client"}: ${payload.name}`,
@@ -158,6 +167,7 @@ export function buildInviteFromPayload(
       payload.email ? ` (${payload.email})` : ""
     }`,
     `${lang === "ru" ? "Услуга" : "Service"}: ${service}`,
+    `${lang === "ru" ? "Длительность" : "Duration"}: ${formatDuration(minutes, lang)}`,
     `${lang === "ru" ? "Сообщение" : "Message"}: ${payload.message?.trim() || "—"}`,
   ].join("\n");
   const location = ADDRESS;

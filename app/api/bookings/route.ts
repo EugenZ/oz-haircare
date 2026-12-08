@@ -16,6 +16,8 @@ import { parseContact } from "@/lib/contact";
 import { envValue } from "@/lib/env";
 import { hasBearer, unauthorized } from "@/lib/http";
 import { pickLanguage } from "@/lib/messages";
+import { serviceMinutes } from "@/lib/services";
+import { fitsWorkingDay } from "@/lib/slots";
 import { isValidDate, isValidTime, slotStartsInPast } from "@/lib/time";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -54,6 +56,23 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+  // The treatment occupies `minutes`; its whole duration must fit the working
+  // day (10:00–18:00).
+  const minutes = serviceMinutes(service);
+  if (!fitsWorkingDay(time, minutes)) {
+    return Response.json(
+      {
+        ok: false,
+        error: say(
+          "Выбранная процедура не помещается в этот час — приём идёт с 10:00 до 18:00. Пожалуйста, выберите другое время.",
+          "The selected treatment doesn't fit this slot — visits run from 10AM to 6PM. Please choose another time.",
+        ),
+        date,
+        time,
+      },
+      { status: 400 },
+    );
+  }
   if (email && !EMAIL_PATTERN.test(email)) {
     return Response.json(
       { ok: false, error: say("Проверьте email.", "Please check the email address.") },
@@ -77,7 +96,7 @@ export async function POST(request: Request) {
   }
 
   const ctx = bookingContext(request);
-  const slot = await slotAvailability(date, time, ctx);
+  const slot = await slotAvailability(date, time, ctx, undefined, minutes);
   if (slot.taken) {
     return Response.json(
       {

@@ -847,6 +847,76 @@ test("exposes calendar availability for a chosen date", async () => {
   }
 });
 
+test("checks calendar availability against the selected treatment's duration", async () => {
+  process.env.GOOGLE_OAUTH_CLIENT_ID = "test-client";
+  process.env.GOOGLE_OAUTH_CLIENT_SECRET = "test-secret";
+  process.env.GOOGLE_OAUTH_REFRESH_TOKEN = "test-refresh";
+  process.env.GOOGLE_CALENDAR_ID = "primary";
+
+  // 2030-11-04 13:00–14:00 local (PST) — next to the morning busyEvent.
+  const afternoonEvent = {
+    start: { dateTime: "2030-11-04T21:00:00Z" },
+    end: { dateTime: "2030-11-04T22:00:00Z" },
+    status: "confirmed",
+  };
+  const mock = mockCalendar({ busyEvents: [busyEvent, afternoonEvent] });
+  try {
+    // A one-hour visit at 12:00 ends exactly when the afternoon event starts.
+    const hour = await callApi(
+      `/api/bookings/availability?date=${FUTURE_DATE}&slots=12:00`,
+      { method: "GET" },
+    );
+    assert.equal(hour.status, 200);
+    assert.deepEqual((await hour.json()).busy, []);
+
+    // The same start for a 3-hour treatment (12:00–15:00) overlaps it.
+    const ritual = await callApi(
+      `/api/bookings/availability?date=${FUTURE_DATE}&slots=12:00&minutes=180`,
+      { method: "GET" },
+    );
+    assert.equal(ritual.status, 200);
+    assert.deepEqual((await ritual.json()).busy, ["12:00"]);
+
+    // POST refuses a start where the treatment can't fit before 18:00 …
+    const late = await postBooking({
+      name: "Test Person",
+      contactType: "phone",
+      contact: "+1 555 000 0000",
+      date: FUTURE_DATE,
+      time: "17:00",
+      service: "Full hair restoration ritual",
+      language: "en",
+    });
+    assert.equal(late.status, 400);
+    assert.match(String((await late.json()).error), /10AM to 6PM/);
+
+    // … and refuses a start whose duration overlaps a busy event (11:00–14:00
+    // runs into the 08:00–12:00 appointment).
+    const overlap = await postBooking({
+      name: "Test Person",
+      contactType: "phone",
+      contact: "+1 555 000 0000",
+      date: FUTURE_DATE,
+      time: "11:00",
+      service: "Полный ритуал восстановления волос",
+      language: "ru",
+    });
+    assert.equal(overlap.status, 409);
+    assert.match(String((await overlap.json()).error), /занято/i);
+    assert.equal(mock.stats().eventHits, 0); // never creates an event
+  } finally {
+    mock.restore();
+    for (const key of [
+      "GOOGLE_OAUTH_CLIENT_ID",
+      "GOOGLE_OAUTH_CLIENT_SECRET",
+      "GOOGLE_OAUTH_REFRESH_TOKEN",
+      "GOOGLE_CALENDAR_ID",
+    ]) {
+      delete process.env[key];
+    }
+  }
+});
+
 test("booking form greys out busy slots from the availability endpoint", async () => {
   const [page, route, availability, google] = await Promise.all([
     readFile(new URL("app/home-client.tsx", projectRoot), "utf8"),
@@ -865,9 +935,108 @@ test("booking form greys out busy slots from the availability endpoint", async (
   assert.match(route, /slotAvailability/);
   assert.match(route, /status: 409/);
   assert.match(availability, /fetchBusySlotsForDay/);
-  assert.match(availability, /confirmedSlotsForDay/);
+  assert.match(availability, /confirmedIntervalsForDay/);
   assert.match(google, /fetchBusySlotsForDay/);
   assert.match(google, /events\?/);
+});
+
+test("the booking form picks the treatment first and checks the calendar for its duration", async () => {
+  const [page, route, availability, google, services, slots] = await Promise.all([
+    readFile(new URL("app/home-client.tsx", projectRoot), "utf8"),
+    readFile(new URL("app/api/bookings/route.ts", projectRoot), "utf8"),
+    readFile(
+      new URL("app/api/bookings/availability/route.ts", projectRoot),
+      "utf8",
+    ),
+    readFile(new URL("lib/google.ts", projectRoot), "utf8"),
+    readFile(new URL("lib/services.ts", projectRoot), "utf8"),
+    readFile(new URL("lib/slots.ts", projectRoot), "utf8"),
+  ]);
+
+  // The treatment select drives the offered times and the availability check.
+  assert.match(page, /selectedService/);
+  assert.match(page, /serviceDuration/);
+  assert.match(page, /minutes: String\(serviceDuration\)/);
+  assert.match(page, /pickServiceFirst/);
+  // The form renders the treatment before the date/time inputs.
+  const html = await (await render("/")).text();
+  const serviceAt = html.indexOf('name="service"');
+  const dateAt = html.indexOf('name="date"');
+  const timeAt = html.indexOf('name="time"');
+  assert.ok(serviceAt >= 0 && dateAt >= 0 && timeAt >= 0);
+  assert.ok(serviceAt < dateAt, "treatment must come before date");
+  assert.ok(serviceAt < timeAt, "treatment must come before time");
+  assert.match(html, /Подравнивание кончиков · 30 мин/);
+  // Server side: duration-aware availability, working-day guard, overlap.
+  assert.match(availability, /parseMinutes/);
+  assert.match(google, /slotMinutes/);
+  assert.match(route, /serviceMinutes\(service\)/);
+  assert.match(route, /fitsWorkingDay/);
+  assert.match(services, /DEFAULT_SERVICE_MINUTES/);
+  assert.match(slots, /slotsForDuration/);
+});
+
+test("maps every treatment to its duration and generates fitting slots", tsOnly, async () => {
+  const {
+    DEFAULT_SERVICE_MINUTES,
+    SERVICES,
+    findService,
+    formatDuration,
+    serviceMinutes,
+  } = await importLib("services");
+  const { TIME_SLOTS, fitsWorkingDay, slotsForDuration } = await importLib("slots");
+
+  // The practice's published treatment durations.
+  const expected = {
+    "Диагностика кожи головы и волос": 60,
+    "Scalp and hair diagnosis": 60,
+    "Детокс кожи головы и балансирующий ритуал": 90,
+    "Scalp detox and balancing ritual": 90,
+    "Полный ритуал восстановления волос": 180,
+    "Full hair restoration ritual": 180,
+    "Базовое восстановление": 120,
+    "Окрашивание в один тон + базовый уход": 240,
+    "Single-tone colour and basic care": 240,
+    "Окрашивание в один тон + полное восстановление": 240,
+    "Single-tone colour and full restoration": 240,
+    "Мытьё и укладка по типу волос": 90,
+    "Подравнивание кончиков": 30,
+    Trim: 30,
+    "Укладка": 90,
+    Styling: 90,
+    "Пока не знаю": DEFAULT_SERVICE_MINUTES,
+  };
+  for (const [label, minutes] of Object.entries(expected)) {
+    assert.equal(serviceMinutes(label), minutes, label);
+  }
+  // Matching tolerates case / "ё" / whitespace but stays exact — no prefixes.
+  assert.equal(serviceMinutes("  УКЛАДКА "), 90);
+  assert.equal(serviceMinutes("Диагностика"), DEFAULT_SERVICE_MINUTES);
+  assert.equal(serviceMinutes("Something else"), DEFAULT_SERVICE_MINUTES);
+  assert.equal(findService("Full hair restoration ritual")?.id, "full-ritual");
+  assert.equal(findService("Nope"), null);
+  assert.equal(formatDuration(30, "ru"), "30 мин");
+  assert.equal(formatDuration(90, "ru"), "1,5 ч");
+  assert.equal(formatDuration(60, "en"), "1 hr");
+  assert.equal(formatDuration(90, "en"), "1.5 hrs");
+
+  // Starts run 10:00–18:00 in 30-minute steps, only where the whole treatment
+  // still fits the working day.
+  assert.deepEqual(slotsForDuration(60), TIME_SLOTS);
+  assert.equal(TIME_SLOTS[0], "10:00");
+  assert.equal(TIME_SLOTS.at(-1), "17:00");
+  assert.deepEqual(slotsForDuration(240), [
+    "10:00", "10:30", "11:00", "11:30", "12:00", "12:30", "13:00", "13:30", "14:00",
+  ]);
+  assert.equal(slotsForDuration(30).at(-1), "17:30");
+  assert.equal(fitsWorkingDay("17:00", 60), true);
+  assert.equal(fitsWorkingDay("17:30", 60), false);
+  assert.equal(fitsWorkingDay("14:00", 240), true);
+  assert.equal(fitsWorkingDay("14:30", 240), false);
+  assert.equal(fitsWorkingDay("09:30", 30), false);
+  for (const service of SERVICES) {
+    assert.ok(slotsForDuration(service.minutes).length > 0, service.id);
+  }
 });
 
 function withEnv(values) {
@@ -1285,6 +1454,21 @@ test("builds a UTC .ics invite and a Resend attachment", tsOnly, async () => {
     assert.ok(new TextEncoder().encode(line).length <= 75, `line too long: ${line}`);
   }
   assert.match(winter.calendarUrl, /dates=20261102T180000Z%2F20261102T190000Z/);
+
+  // An exact catalog match makes the event last as long as the treatment
+  // itself (3 h for the full restoration ritual); unknown labels keep the
+  // one-hour default above.
+  const ritual = buildInviteFromPayload({
+    name: "Анна",
+    contact: "+13105550123",
+    date: "2026-11-02",
+    time: "10:00",
+    service: "Полный ритуал восстановления волос",
+    language: "ru",
+  });
+  assert.match(buildIcs(ritual), /DTEND:20261102T210000Z/); // 10:00 + 3 h PST
+  assert.match(ritual.calendarUrl, /dates=20261102T180000Z%2F20261102T210000Z/);
+  assert.match(ritual.description, /Длительность: 3 ч/);
 
   const summer = buildInviteFromPayload({
     name: "Ann",

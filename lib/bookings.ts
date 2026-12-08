@@ -40,7 +40,9 @@ import { emailConfig, envFlag, envNumber, googleConfig, siteUrl } from "./env";
 import { describeDbError, type DbFailure } from "./errors";
 import { createCalendarEvent, fetchBusySlotsForDay, type GoogleCalendarConfig } from "./google";
 import { clientMessageText, formatSlot, pickLanguage, type ClientMessageKind } from "./messages";
-import { slotStartsInPast } from "./time";
+import { serviceMinutes } from "./services";
+import { clockToMinutes } from "./slots";
+import { MEETING_MINUTES, slotStartsInPast } from "./time";
 import { calendarEventIdFor, generateToken, hashToken, safeEqual } from "./tokens";
 import type { ContactType } from "./contact";
 
@@ -139,13 +141,21 @@ export function proposalExpired(
   return now.getTime() - row.proposedAt.getTime() > ttlHours * 60 * 60 * 1000;
 }
 
-// Times on `date` that already have a confirmed booking. Fails open (empty)
-// when the database is unavailable.
-export async function confirmedSlotsForDay(date: string, excludeId?: number): Promise<string[]> {
+// A confirmed booking occupies [start, end) in minutes since midnight, where
+// end follows the treatment's duration (lib/services.ts).
+export type ConfirmedInterval = { time: string; start: number; end: number };
+
+// Confirmed bookings on `date` as minute intervals — a booking blocks every
+// candidate slot that overlaps it, not just an identical start time. Fails
+// open (empty) when the database is unavailable.
+export async function confirmedIntervalsForDay(
+  date: string,
+  excludeId?: number,
+): Promise<ConfirmedInterval[]> {
   try {
     const db = getDb();
     const rows = await db
-      .select({ time: bookings.time })
+      .select({ time: bookings.time, service: bookings.service })
       .from(bookings)
       .where(
         and(
@@ -154,23 +164,36 @@ export async function confirmedSlotsForDay(date: string, excludeId?: number): Pr
           excludeId !== undefined ? ne(bookings.id, excludeId) : undefined,
         ),
       );
-    return rows.map((row) => row.time);
+    return rows.map((row) => {
+      const start = clockToMinutes(row.time);
+      return { time: row.time, start, end: start + serviceMinutes(row.service) };
+    });
   } catch {
     return [];
   }
 }
 
-// A slot is taken when a confirmed booking or a Google Calendar event holds it.
-// Pending / proposed requests never block a slot.
+// True when two [start, end) intervals overlap (touching edges don't count).
+function intervalsOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+// A slot is taken when a confirmed booking or a Google Calendar event overlaps
+// the treatment's duration. Pending / proposed requests never block a slot.
 export async function slotAvailability(
   date: string,
   time: string,
   ctx: BookingContext,
   excludeId?: number,
+  minutes: number = MEETING_MINUTES,
 ): Promise<{ taken: boolean; source?: "booking" | "calendar" }> {
-  const confirmed = await confirmedSlotsForDay(date, excludeId);
-  if (confirmed.includes(time)) return { taken: true, source: "booking" };
-  const busy = await fetchBusySlotsForDay(date, [time], ctx.google);
+  const start = clockToMinutes(time);
+  const end = start + minutes;
+  const confirmed = await confirmedIntervalsForDay(date, excludeId);
+  if (confirmed.some((booked) => intervalsOverlap(start, end, booked.start, booked.end))) {
+    return { taken: true, source: "booking" };
+  }
+  const busy = await fetchBusySlotsForDay(date, [time], ctx.google, fetch, minutes);
   if (busy.attempted && busy.ok && busy.busy.includes(time)) {
     return { taken: true, source: "calendar" };
   }
@@ -452,7 +475,7 @@ export function confirmBooking(id: number, token: string, ctx: BookingContext) {
     if (!row) return fail("not_found");
     if (row.status !== "pending") return fail("invalid_state");
     if (slotStartsInPast(row.date, row.time)) return fail("past");
-    const slot = await slotAvailability(row.date, row.time, ctx, row.id);
+    const slot = await slotAvailability(row.date, row.time, ctx, row.id, serviceMinutes(row.service));
     if (slot.taken) return fail("slot_taken");
     return finalizeConfirmation(row, row, "pending", ctx);
   });
@@ -493,7 +516,7 @@ export function proposeBooking(
     if (row.status !== "pending" && row.status !== "proposed") return fail("invalid_state");
     if (slot.date === row.date && slot.time === row.time) return fail("invalid_input");
     if (slotStartsInPast(slot.date, slot.time)) return fail("past");
-    const availability = await slotAvailability(slot.date, slot.time, ctx, row.id);
+    const availability = await slotAvailability(slot.date, slot.time, ctx, row.id, serviceMinutes(row.service));
     if (availability.taken) return fail("slot_taken");
 
     const viewToken = generateToken();
@@ -533,7 +556,7 @@ export function respondToProposal(
 
     if (accept) {
       if (slotStartsInPast(slot.date, slot.time)) return fail("past");
-      const availability = await slotAvailability(slot.date, slot.time, ctx, row.id);
+      const availability = await slotAvailability(slot.date, slot.time, ctx, row.id, serviceMinutes(row.service));
       if (availability.taken) return fail("slot_taken");
       const result = await finalizeConfirmation(row, slot, "proposed", ctx, token);
       if (result.ok) await notifyPractitioner(result.booking, true, ctx);
