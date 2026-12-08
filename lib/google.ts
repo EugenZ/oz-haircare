@@ -177,7 +177,8 @@ export type BusySlotsResult = {
   error?: string;
 };
 
-// A slot is a one-hour block ending 60 minutes after its start.
+// Default slot length; a slot is a block ending `slotMinutes` after its start.
+// Callers pass the selected treatment's duration (lib/services.ts).
 const SLOT_MINUTES = 60;
 
 // Convert an RFC3339 instant to its wall-clock in `timeZone` (DST-aware via Intl),
@@ -207,12 +208,15 @@ function localWallClock(
 }
 
 // Ask the calendar which of `slots` are busy on the local day `date`
-// ("YYYY-MM-DD", in the calendar's timeZone).
+// ("YYYY-MM-DD", in the calendar's timeZone). Each slot is treated as a block
+// of `slotMinutes` minutes (default 60) — pass the selected treatment's
+// duration so a long treatment overlapping any event counts as busy.
 export async function fetchBusySlotsForDay(
   date: string,
   slots: string[],
   config: GoogleCalendarConfig = {},
   fetchImpl: typeof fetch = fetch,
+  slotMinutes: number = SLOT_MINUTES,
 ): Promise<BusySlotsResult> {
   const {
     clientId,
@@ -298,7 +302,7 @@ export async function fetchBusySlotsForDay(
       for (const slot of slots) {
         const [hours, minutes] = slot.split(":").map(Number);
         const slotStart = hours * 60 + minutes;
-        const slotEnd = slotStart + SLOT_MINUTES;
+        const slotEnd = slotStart + slotMinutes;
         if (start.minutes < slotEnd && slotStart < endMinutes) busy.add(slot);
       }
     }

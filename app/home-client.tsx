@@ -18,7 +18,9 @@ import { SiteHeader, siteHeaderCopy } from "@/app/site-header";
 import type { JournalArticle } from "@/lib/articles";
 import { homeHref, journalArticlePath, localizeArticle, privacyHref } from "@/lib/i18n";
 import { ADDRESS_MAPS_URL } from "@/lib/messages";
-import { TIME_SLOTS } from "@/lib/slots";
+import { SERVICES, formatDuration, serviceMinutes } from "@/lib/services";
+import { slotsForDuration } from "@/lib/slots";
+import { MEETING_MINUTES } from "@/lib/time";
 
 type Language = "ru" | "en";
 type Localized = { ru: string; en: string };
@@ -165,19 +167,9 @@ const copy = {
       contactPhonePlaceholder: "+1 310 555 0123",
       contactInstagramPlaceholder: "@username",
       interest: "Что вас интересует?",
-      select: "Выберите направление",
-      serviceOptions: [
-        "Диагностика кожи головы и волос",
-        "Детокс кожи головы и балансирующий ритуал",
-        "Полный ритуал восстановления волос",
-        "Базовое восстановление",
-        "Окрашивание в один тон + базовый уход",
-        "Окрашивание в один тон + полное восстановление",
-        "Мытьё и укладка по типу волос",
-        "Подравнивание кончиков",
-        "Укладка",
-        "Пока не знаю",
-      ],
+      select: "Выберите процедуру",
+      pickServiceFirst: "Сначала выберите процедуру",
+      noSlots: "Для этой процедуры в этот день окон нет — выберите другую дату.",
       message: "Сообщение",
       optional: "необязательно",
       messagePlaceholder: "Расскажите, что происходит с волосами",
@@ -321,19 +313,9 @@ const copy = {
       contactPhonePlaceholder: "+1 310 555 0123",
       contactInstagramPlaceholder: "@username",
       interest: "What are you looking for?",
-      select: "Choose a direction",
-      serviceOptions: [
-        "Scalp and hair diagnosis",
-        "Scalp detox and balancing ritual",
-        "Full hair restoration ritual",
-        "Basic restoration",
-        "Single-tone colour and basic care",
-        "Single-tone colour and full restoration",
-        "Wash and style",
-        "Trim",
-        "Styling",
-        "Not sure yet",
-      ],
+      select: "Choose a treatment",
+      pickServiceFirst: "Choose a treatment first",
+      noSlots: "No openings for this treatment on that day — please pick another date.",
       message: "Message",
       optional: "optional",
       messagePlaceholder: "Tell me what is happening with your hair",
@@ -969,11 +951,14 @@ function startOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-function availableSlots(iso: string, now = new Date()) {
+// Start times offered for `iso`, generated for the selected treatment's
+// duration; for today only slots that haven't started yet are kept.
+function availableSlots(iso: string, duration: number = MEETING_MINUTES, now = new Date()) {
+  const slots = slotsForDuration(duration);
   const date = fromISODate(iso);
-  if (date.getTime() !== startOfDay(now).getTime()) return TIME_SLOTS;
+  if (date.getTime() !== startOfDay(now).getTime()) return slots;
   const minutesNow = now.getHours() * 60 + now.getMinutes();
-  return TIME_SLOTS.filter((slot) => {
+  return slots.filter((slot) => {
     const [hours, minutes] = slot.split(":").map(Number);
     return hours * 60 + minutes > minutesNow;
   });
@@ -983,7 +968,7 @@ function isDateOpen(iso: string, now = new Date()) {
   const date = fromISODate(iso);
   if (date.getDay() === 0) return false;
   if (date < startOfDay(now)) return false;
-  return availableSlots(iso, now).length > 0;
+  return availableSlots(iso, MEETING_MINUTES, now).length > 0;
 }
 
 function ServiceRow({
@@ -1187,8 +1172,14 @@ export default function Home({
       ?.focus();
   };
   const [selectedDate, setSelectedDate] = useState("");
-  const [busyFor, setBusyFor] = useState<{ date: string; slots: string[] }>({
+  const [selectedService, setSelectedService] = useState("");
+  const [busyFor, setBusyFor] = useState<{
+    date: string;
+    service: string;
+    slots: string[];
+  }>({
     date: "",
+    service: "",
     slots: [],
   });
   const [aboutPhotoIndex, setAboutPhotoIndex] = useState(0);
@@ -1322,12 +1313,21 @@ export default function Home({
     getOpenDays,
     () => [],
   );
-  const timeSlots = selectedDate ? availableSlots(selectedDate) : TIME_SLOTS;
+  // The chosen treatment decides how long the visit is, which decides the
+  // offered start times — so a treatment must be picked before a time.
+  const serviceDuration = selectedService ? serviceMinutes(selectedService) : null;
+  const timeSlots =
+    selectedDate && serviceDuration !== null
+      ? availableSlots(selectedDate, serviceDuration)
+      : [];
 
   // Keep ?lang in the address bar so reloads, shared links, and the way back
   // from an article land in the same language.
   const changeLanguage = (next: Language) => {
     setLanguage(next);
+    // Service labels are language-specific; drop the choice rather than keep a
+    // value that no longer matches an option.
+    setSelectedService("");
     const url = new URL(window.location.href);
     if (next === "en") url.searchParams.set("lang", "en");
     else url.searchParams.delete("lang");
@@ -1347,17 +1347,20 @@ export default function Home({
     };
   }, [updateJournalScroll, language]);
 
-  // When a date is chosen, ask the server which of that day's slots are
-  // already busy on Olya's calendar and grey those out so they can't be picked.
-  // State is only written after the async response, so the effect never sets
-  // state during render (avoids react-hooks/set-state-in-effect).
+  // When a date + treatment are chosen, ask the server which of that day's
+  // slots are already busy on Olya's calendar for the treatment's duration and
+  // grey those out so they can't be picked. State is only written after the
+  // async response, so the effect never sets state during render (avoids
+  // react-hooks/set-state-in-effect).
   useEffect(() => {
-    if (!selectedDate) return;
+    if (!selectedDate || serviceDuration === null) return;
+    const daySlots = availableSlots(selectedDate, serviceDuration);
+    if (daySlots.length === 0) return; // nothing to check; the form shows a hint
     let cancelled = false;
-    const daySlots = availableSlots(selectedDate);
     const params = new URLSearchParams({
       date: selectedDate,
       slots: daySlots.join(","),
+      minutes: String(serviceDuration),
     });
     fetch(`/api/bookings/availability?${params.toString()}`)
       .then((response) =>
@@ -1368,26 +1371,33 @@ export default function Home({
         const busy = Array.isArray(json.busy) ? json.busy : [];
         setBusyFor({
           date: selectedDate,
+          service: selectedService,
           slots: busy.filter((slot: string) => daySlots.includes(slot)),
         });
       })
       .catch(() => {
-        if (!cancelled) setBusyFor({ date: selectedDate, slots: [] });
+        if (!cancelled) {
+          setBusyFor({ date: selectedDate, service: selectedService, slots: [] });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedDate]);
+  }, [selectedDate, selectedService, serviceDuration]);
 
-  // Busy slots only apply to the date they were fetched for; "checking" is true
-  // until a result has arrived for the currently selected date.
-  const busySlots = busyFor.date === selectedDate ? busyFor.slots : [];
-  const slotsChecking = selectedDate !== "" && busyFor.date !== selectedDate;
+  // Busy slots only apply to the date + treatment they were fetched for;
+  // "checking" is true until a result has arrived for the current pair.
+  const busyMatches =
+    busyFor.date === selectedDate && busyFor.service === selectedService;
+  const busySlots = busyMatches ? busyFor.slots : [];
+  const slotsChecking =
+    selectedDate !== "" && serviceDuration !== null && timeSlots.length > 0 && !busyMatches;
 
   const resetBooking = () => {
     setSubmitted(false);
     setSelectedDate("");
-    setBusyFor({ date: "", slots: [] });
+    setSelectedService("");
+    setBusyFor({ date: "", service: "", slots: [] });
     setSubmitError(null);
     setSubmittedWithEmail(false);
   };
@@ -1998,6 +2008,26 @@ export default function Home({
                 />
                 <small className="form-hint">{t.booking.emailHint}</small>
               </label>
+              <label className="span-2">
+                <span>{t.booking.interest}</span>
+                <select
+                  name="service"
+                  required
+                  value={selectedService}
+                  onChange={(event) => setSelectedService(event.target.value)}
+                >
+                  <option value="" disabled>
+                    {t.booking.select}
+                  </option>
+                  {SERVICES.map((treatment) => (
+                    <option key={treatment.id} value={treatment.title[language]}>
+                      {treatment.hideDuration
+                        ? treatment.title[language]
+                        : `${treatment.title[language]} · ${formatDuration(treatment.minutes, language)}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label>
                 <span>{t.booking.date}</span>
                 <select
@@ -2022,11 +2052,11 @@ export default function Home({
                   name="time"
                   required
                   defaultValue=""
-                  key={selectedDate}
-                  disabled={!selectedDate || slotsChecking}
+                  key={`${selectedDate}·${selectedService}`}
+                  disabled={!selectedDate || serviceDuration === null || slotsChecking}
                 >
                   <option value="" disabled>
-                    {t.booking.pickTime}
+                    {serviceDuration === null ? t.booking.pickServiceFirst : t.booking.pickTime}
                   </option>
                   {timeSlots.map((slot) => {
                     const busy = busySlots.includes(slot);
@@ -2039,18 +2069,12 @@ export default function Home({
                 </select>
                 {selectedDate && slotsChecking ? (
                   <small className="form-hint">{t.booking.checkingTime}</small>
+                ) : selectedDate &&
+                  serviceDuration !== null &&
+                  !slotsChecking &&
+                  timeSlots.length === 0 ? (
+                  <small className="form-hint">{t.booking.noSlots}</small>
                 ) : null}
-              </label>
-              <label className="span-2">
-                <span>{t.booking.interest}</span>
-                <select name="service" defaultValue="" required>
-                  <option value="" disabled>
-                    {t.booking.select}
-                  </option>
-                  {t.booking.serviceOptions.map((option) => (
-                    <option key={option}>{option}</option>
-                  ))}
-                </select>
               </label>
               <label className="span-2">
                 <span>

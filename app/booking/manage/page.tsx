@@ -10,7 +10,8 @@ import {
   slotAvailability,
 } from "@/lib/bookings";
 import { formatSlot } from "@/lib/messages";
-import { TIME_SLOTS } from "@/lib/slots";
+import { findService, formatDuration, serviceMinutes } from "@/lib/services";
+import { slotsForDuration } from "@/lib/slots";
 import { slotStartsInPast, todayInPracticeZone } from "@/lib/time";
 import { BookingNotice, BookingShell, firstParam } from "../booking-shell";
 
@@ -88,10 +89,14 @@ export default async function ManageBookingPage({ searchParams }: Props) {
   }
 
   const ctx = bookingContext();
+  // How long this treatment takes — it decides whether the slot is still free
+  // and which alternative times Olga can propose.
+  const duration = serviceMinutes(row.service);
+  const treatment = findService(row.service);
   const past = slotStartsInPast(row.date, row.time);
   const taken =
     row.status === "pending" && !past
-      ? (await slotAvailability(row.date, row.time, ctx, row.id)).taken
+      ? (await slotAvailability(row.date, row.time, ctx, row.id, duration)).taken
       : false;
   const canConfirm = row.status === "pending" && !past && !taken;
   const actionable = row.status === "pending" || row.status === "proposed";
@@ -138,7 +143,13 @@ export default async function ManageBookingPage({ searchParams }: Props) {
           </>
         ) : null}
         <dt>Услуга</dt>
-        <dd>{row.service || "—"}</dd>
+        <dd>
+          {row.service
+            ? treatment
+              ? `${row.service} · ${formatDuration(treatment.minutes, "ru")}`
+              : row.service
+            : "—"}
+        </dd>
         {row.message ? (
           <>
             <dt>Сообщение</dt>
@@ -199,7 +210,7 @@ export default async function ManageBookingPage({ searchParams }: Props) {
                 <option value="" disabled>
                   Выберите время
                 </option>
-                {TIME_SLOTS.map((slot) => (
+                {slotsForDuration(duration).map((slot) => (
                   <option key={slot} value={slot}>
                     {slot}
                   </option>

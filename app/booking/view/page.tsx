@@ -13,6 +13,7 @@ import {
 } from "@/lib/bookings";
 import { buildInviteFromPayload } from "@/lib/email";
 import { ADDRESS, ADDRESS_MAPS_URL, formatSlot, pickLanguage, viewCopy } from "@/lib/messages";
+import { findService, formatDuration } from "@/lib/services";
 import { BookingNotice, BookingShell, firstParam } from "../booking-shell";
 
 export const dynamic = "force-dynamic";
@@ -58,6 +59,7 @@ export default async function ViewBookingPage({ searchParams }: Props) {
   const lang = pickLanguage(row.language);
   const ctx = bookingContext();
   const payload = toPayload(row);
+  const treatment = findService(row.service);
   const expired = proposalExpired(row, ctx.proposalTtlHours);
   const doneText =
     done === "accepted" ? viewCopy.doneAccepted[lang] : done ? viewCopy.doneDeclined[lang] : "";
@@ -78,7 +80,13 @@ export default async function ViewBookingPage({ searchParams }: Props) {
 
       <dl className="booking-facts">
         <dt>{viewCopy.service[lang]}</dt>
-        <dd>{row.service || "—"}</dd>
+        <dd>
+          {row.service
+            ? treatment
+              ? `${row.service} · ${formatDuration(treatment.minutes, lang)}`
+              : row.service
+            : "—"}
+        </dd>
         <dt>{row.status === "proposed" ? viewCopy.requested[lang] : viewCopy.when[lang]}</dt>
         <dd>{formatSlot(row.date, row.time, lang)}</dd>
         <dt>{viewCopy.where[lang]}</dt>
