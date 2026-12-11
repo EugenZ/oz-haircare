@@ -13,9 +13,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { HomeCareSection } from "@/app/home-care-section";
 import { SiteBrand } from "@/app/site-brand";
 import { SiteHeader, siteHeaderCopy } from "@/app/site-header";
 import type { JournalArticle } from "@/lib/articles";
+import { MONAT_SHOP_HREF, PRODUCT_STEPS } from "@/lib/home-care";
 import { homeHref, journalArticlePath, localizeArticle, privacyHref } from "@/lib/i18n";
 import { ADDRESS_MAPS_URL } from "@/lib/messages";
 import { SERVICES, formatDuration, serviceMinutes } from "@/lib/services";
@@ -144,6 +146,20 @@ const copy = {
       read: "Читать статью",
       prevArticle: "Предыдущая статья",
       nextArticle: "Следующая статья",
+    },
+    homeCare: {
+      label: "Домашний уход",
+      title: "Уход не заканчивается",
+      titleEm: "в кресле.",
+      aside:
+        "Показываю линейку MONAT, с которой работаю. Но это не каталог: набор и порядок собираю под вашу кожу головы и длину — иначе те же средства просто не сработают.",
+      monatNote:
+        "Собрать заказ можно через меня: подскажу, что взять сразу, а что отложить — и в каком объёме.",
+      monatLink: "Страница MONAT",
+      ctaTitle: "Не собирайте ритуал вслепую.",
+      ctaText:
+        "На консультации по домашнему уходу смотрю состояние кожи головы и длины, разбираю то, чем пользуетесь сейчас, и собираю схему: что, в каком порядке и как часто. Можно прийти со своими средствами — честно скажу, что оставить.",
+      ctaButton: "Записаться на подбор ухода",
     },
     booking: {
       label: "Запись на встречу",
@@ -290,6 +306,20 @@ const copy = {
       read: "Read article",
       prevArticle: "Previous article",
       nextArticle: "Next article",
+    },
+    homeCare: {
+      label: "Home care",
+      title: "Care doesn't stop",
+      titleEm: "in the chair.",
+      aside:
+        "The MONAT range I work with — but this is not a catalogue: the picks and the order are built around your scalp and your lengths, or the same products simply won't work.",
+      monatNote:
+        "You can order through me: I'll tell you what to take right away, what can wait, and in what size.",
+      monatLink: "MONAT site",
+      ctaTitle: "Don't build a routine by guesswork.",
+      ctaText:
+        "At the home-care consult I look at your scalp and lengths, go through what you use now, and build the routine: which products, in what order, how often. Bring your current shelf — I'll tell you honestly what to keep.",
+      ctaButton: "Book the care consult",
     },
     booking: {
       label: "Book a visit",
@@ -935,6 +965,8 @@ const certificates: AboutPhoto[] = [
   },
 ];
 
+const homeCareConsult = SERVICES.find((service) => service.id === "home-care");
+
 function toISODate(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -1237,6 +1269,16 @@ export default function Home({
     const gap = 18;
     const step = (card?.offsetWidth ?? el.clientWidth) + gap;
     el.scrollBy({ left: direction * step, behavior: "smooth" });
+  };
+
+  // The home-care CTA scrolls to the booking form, clears any previous
+  // confirmation, and preselects the consult; `selectedService` stores the
+  // localized label shown in the form.
+  const pickHomeCare = () => {
+    setSubmitted(false);
+    setSubmitError(null);
+    setSubmittedWithEmail(false);
+    if (homeCareConsult) setSelectedService(homeCareConsult.title[language]);
   };
 
   const t = copy[language];
@@ -1892,6 +1934,14 @@ export default function Home({
           </div>
         </div>
       </section>
+
+      <HomeCareSection
+        language={language}
+        copy={t.homeCare}
+        steps={PRODUCT_STEPS}
+        shopHref={MONAT_SHOP_HREF}
+        onBookConsult={pickHomeCare}
+      />
 
       <section className="booking section-pad" id="booking">
         <div className="booking-heading">

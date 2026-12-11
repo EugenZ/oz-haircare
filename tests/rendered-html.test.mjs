@@ -98,6 +98,7 @@ test("server-renders the bilingual ROOT / RITUAL site", async () => {
   assert.match(html, /id="services"/);
   assert.match(html, /id="gallery"/);
   assert.match(html, /id="journal"/);
+  assert.match(html, /id="home-care"/);
   assert.match(html, /id="booking"/);
   assert.match(html, /class="booking-form"/);
   assert.match(html, /22122 Sherman Way #104, Canoga Park, CA 91303/);
@@ -131,6 +132,29 @@ test("renders the before/after gallery from local photos with aligned alt texts"
       assert.match(image, /height="\d+"/);
     }
   }
+});
+
+test("recommends the MONAT home-care shelf and books the consult from it", async () => {
+  const html = await (await render()).text();
+  const homeCare = html.slice(html.indexOf('id="home-care"'), html.indexOf('id="booking"'));
+  assert.ok(homeCare.length > 0, 'the home-care section sits before the booking form');
+  assert.match(homeCare, /Уход не заканчивается/);
+  assert.match(homeCare, /MONAT/);
+  assert.match(homeCare, /IR Clinical™ Hair Thinning Defense Serum/);
+  assert.match(homeCare, /REJUVENIQE® Oil/);
+  assert.match(homeCare, /БАД\. Не является лекарственным средством/);
+  // the closing CTA jumps to the form and preselects the consult there
+  assert.match(homeCare, /href="#booking"/);
+  assert.match(homeCare, /Записаться на подбор ухода/);
+  assert.match(html, /Подбор домашнего ухода/);
+
+  const ap = "(?:'|&#x27;)";
+  const en = await (await render("/?lang=en")).text();
+  const enProducts = en.slice(en.indexOf('id="home-care"'), en.indexOf('id="booking"'));
+  assert.match(enProducts, new RegExp(`Care doesn${ap}t stop`));
+  assert.match(enProducts, new RegExp(`Don${ap}t build a routine by guesswork`));
+  assert.match(enProducts, /Book the care consult/);
+  assert.match(en, /Home care routine/);
 });
 
 test("renders a full journal article page from content/journal.json", async () => {
