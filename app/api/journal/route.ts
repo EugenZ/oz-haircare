@@ -7,6 +7,7 @@ import {
   reorderJournalArticles,
   updateJournalArticle,
   type JournalWriteError,
+  type JournalWriteFailure,
 } from "@/lib/journal-store";
 
 const STATUS: Record<JournalWriteError, number> = {
@@ -15,6 +16,19 @@ const STATUS: Record<JournalWriteError, number> = {
   not_found: 404,
   catalog_unwritable: 503,
 };
+
+// `invalid` carries the offending field so the admin form can say what to fix.
+function failure(result: JournalWriteFailure) {
+  return Response.json(
+    {
+      ok: false,
+      error: result.error,
+      ...(result.field ? { field: result.field } : {}),
+      ...(result.message ? { message: result.message } : {}),
+    },
+    { status: STATUS[result.error] },
+  );
+}
 
 export async function GET(request: Request) {
   if (!hasBearer(request, "ADMIN_API_TOKEN")) return unauthorized();
@@ -26,7 +40,7 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const result = await appendJournalArticle(body);
   if (!result.ok) {
-    return Response.json({ ok: false, error: result.error }, { status: STATUS[result.error] });
+    return failure(result);
   }
   return Response.json({ ok: true, slug: result.article.slug }, { status: 201 });
 }
@@ -36,7 +50,7 @@ export async function PUT(request: Request) {
   const body = (await request.json().catch(() => null)) as { slugs?: unknown } | null;
   const result = await reorderJournalArticles(body?.slugs);
   if (!result.ok) {
-    return Response.json({ ok: false, error: result.error }, { status: STATUS[result.error] });
+    return failure(result);
   }
   return Response.json({ ok: true });
 }
@@ -46,7 +60,7 @@ export async function PATCH(request: Request) {
   const body = (await request.json().catch(() => null)) as { slug?: unknown; article?: unknown } | null;
   const result = await updateJournalArticle(body?.slug, body?.article);
   if (!result.ok) {
-    return Response.json({ ok: false, error: result.error }, { status: STATUS[result.error] });
+    return failure(result);
   }
   return Response.json({ ok: true, slug: result.article.slug });
 }
@@ -57,7 +71,7 @@ export async function DELETE(request: Request) {
   const slug = String(body?.slug ?? "").trim();
   const result = await deleteJournalArticle(slug);
   if (!result.ok) {
-    return Response.json({ ok: false, error: result.error }, { status: STATUS[result.error] });
+    return failure(result);
   }
   return Response.json({ ok: true, slug });
 }
