@@ -240,6 +240,57 @@ test("ships English copy for every bundled journal article", async () => {
   }
 });
 
+test("journal validation names the field and limit that blocks a save", tsOnly, async () => {
+  const { validateJournalArticle, JOURNAL_LIMITS } = await importLib("journal-validation");
+  const article = {
+    slug: "valid-article",
+    tag: { ru: "Уход", en: "Care" },
+    title: { ru: "Заголовок", en: "Title" },
+    text: { ru: "Описание", en: "Teaser" },
+    time: { ru: "3 минуты", en: "3 min" },
+    byline: { ru: "Автор", en: "Author" },
+    body: { ru: ["Текст."], en: ["Text."] },
+  };
+  assert.deepEqual(validateJournalArticle(article), { ok: true, article });
+
+  const longTeaser = validateJournalArticle({
+    ...article,
+    text: { ru: "я".repeat(JOURNAL_LIMITS.text + 1), en: "x".repeat(JOURNAL_LIMITS.text + 1) },
+  });
+  assert.equal(longTeaser.ok, false);
+  assert.equal(longTeaser.field, "text");
+  assert.match(longTeaser.message, /Teaser must be 500 characters or fewer/);
+
+  const tooMany = validateJournalArticle({
+    ...article,
+    body: {
+      ru: Array.from({ length: JOURNAL_LIMITS.paragraphs + 1 }, (_, index) => `Абзац ${index}.`),
+      en: Array.from({ length: JOURNAL_LIMITS.paragraphs + 1 }, (_, index) => `Paragraph ${index}.`),
+    },
+  });
+  assert.equal(tooMany.field, "body.ru");
+  assert.match(tooMany.message, /at most 40 paragraphs — this draft has 41/);
+
+  const longParagraph = validateJournalArticle({
+    ...article,
+    body: { ru: ["я".repeat(JOURNAL_LIMITS.paragraphChars + 1)], en: ["Text."] },
+  });
+  assert.equal(longParagraph.field, "body.ru");
+  assert.match(longParagraph.message, /the limit is 8,000/);
+
+  const missingEnglish = validateJournalArticle({ ...article, title: { ru: "Только", en: "" } });
+  assert.equal(missingEnglish.field, "title");
+  assert.match(missingEnglish.message, /Title \(EN\) is required/);
+
+  assert.equal(
+    validateJournalArticle(
+      { ...article, title: { ru: "Только", en: "" }, body: { ru: ["Абзац"], en: [] } },
+      true,
+    ).ok,
+    true,
+  );
+});
+
 test("localizeArticle falls back to Russian when English copy is missing", tsOnly, async () => {
   const { localizeArticle, homeHref, journalArticlePath } = await importLib("i18n");
   const article = {
@@ -1160,6 +1211,21 @@ test("journal admin key creates, reorders, and deletes entries", async () => {
       body: JSON.stringify(sample),
     });
     assert.equal(created.status, 201);
+    assert.deepEqual(slugs(), ["keep-me", "temp-admin-article"]);
+
+    const invalid = await callApi("/api/journal", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify({
+        ...sample,
+        slug: "temp-invalid-article",
+        text: { ru: "я".repeat(501), en: "x".repeat(501) },
+      }),
+    });
+    assert.equal(invalid.status, 400);
+    const invalidBody = await invalid.json();
+    assert.equal(invalidBody.field, "text");
+    assert.match(invalidBody.message, /Teaser must be 500 characters or fewer/);
     assert.deepEqual(slugs(), ["keep-me", "temp-admin-article"]);
 
     const duplicate = await callApi("/api/journal", {

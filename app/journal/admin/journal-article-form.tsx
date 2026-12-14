@@ -4,6 +4,7 @@ import { FormEvent, useMemo, useState } from "react";
 import type { JournalArticle } from "@/lib/articles";
 import { slugifyJournalTitle } from "@/lib/articles";
 import type { ArticleLanguage } from "@/lib/i18n";
+import { JOURNAL_LIMITS, validateJournalArticle } from "@/lib/journal-validation";
 import { ArticleBody } from "../article-body";
 
 type Draft = Record<"tag" | "title" | "time" | "byline" | "body", Record<ArticleLanguage, string>>;
@@ -140,16 +141,12 @@ export function JournalArticleForm({
       setStatus(`Slug “${article.slug}” already exists.`);
       return null;
     }
-    if (
-      !article.title.ru || article.body.ru.length === 0 ||
-      (!initialArticle && (!article.title.en || article.body.en.length === 0))
-    ) {
-      setStatus(initialArticle
-        ? "Add a Russian title and at least one paragraph."
-        : "Add titles and at least one paragraph in each language.");
+    const checked = validateJournalArticle(article, Boolean(initialArticle));
+    if (!checked.ok) {
+      setStatus(checked.message);
       return null;
     }
-    return article;
+    return checked.article;
   };
 
   const downloadArticle = (article: JournalArticle) => {
@@ -181,7 +178,7 @@ export function JournalArticleForm({
         },
         body: JSON.stringify(initialArticle ? { slug: initialArticle.slug, article } : article),
       });
-      const json = (await response.json().catch(() => ({}))) as { error?: string };
+      const json = (await response.json().catch(() => ({}))) as { error?: string; message?: string };
       if (response.status === 401) {
         setStatus("Admin key was rejected.");
         return;
@@ -194,7 +191,7 @@ export function JournalArticleForm({
               ? "This article no longer exists. Return to the article list."
               : json.error === "catalog_unwritable"
                 ? "The server could not write the journal."
-                : "Could not save the article.",
+                : json.message ?? `Could not save the article (HTTP ${response.status}).`,
         );
         return;
       }
@@ -285,6 +282,10 @@ export function JournalArticleForm({
           Blank line — new paragraph · line break is kept · <code>## </code> heading ·{" "}
           <code>* </code> or <code>- </code> bullet · <code>1. </code> numbered item ·{" "}
           <code>**bold**</code>
+          <br />
+          Body: up to {JOURNAL_LIMITS.paragraphs} paragraphs,{" "}
+          {JOURNAL_LIMITS.paragraphChars.toLocaleString("en-US")} characters each · Teaser: up to{" "}
+          {JOURNAL_LIMITS.text} characters
         </p>
         <label>
           <span>Body (RU)</span>
