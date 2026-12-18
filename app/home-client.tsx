@@ -19,7 +19,7 @@ import { SiteHeader, siteHeaderCopy } from "@/app/site-header";
 import type { JournalArticle } from "@/lib/articles";
 import { MONAT_SHOP_HREF, PRODUCT_STEPS } from "@/lib/home-care";
 import { homeHref, journalArticlePath, localizeArticle, privacyHref } from "@/lib/i18n";
-import { ADDRESS_MAPS_URL } from "@/lib/messages";
+import { ADDRESS, ADDRESS_MAPS_URL } from "@/lib/messages";
 import { SERVICES, formatDuration, serviceMinutes } from "@/lib/services";
 import { slotsForDuration } from "@/lib/slots";
 import { MEETING_MINUTES } from "@/lib/time";
@@ -166,8 +166,8 @@ const copy = {
       title: "Начнём с",
       titleEm: "разговора.",
       text: "Выберите дату и время, оставьте контакты — я подтвержу запись и задам несколько вопросов перед встречей.",
-      address: "22122 Sherman Way #104, Canoga Park, CA 91303",
-      schedule: "Пн–Сб · 10:00–18:00",
+      address: ADDRESS,
+      schedule: "Пн–Пт · 10:00–18:00 · Сб — по запросу",
       date: "Дата",
       time: "Время",
       pickDate: "Выберите день",
@@ -186,6 +186,13 @@ const copy = {
       select: "Выберите процедуру",
       pickServiceFirst: "Сначала выберите процедуру",
       noSlots: "Для этой процедуры в этот день окон нет — выберите другую дату.",
+      saturdayNote:
+        "Суббота — по запросу: я свяжусь с вами и предложу точное время.",
+      windowLabel: "Удобное время дня",
+      windowAny: "Не важно",
+      windowMorning: "Утро",
+      windowAfternoon: "День",
+      windowEvening: "Вечер",
       message: "Сообщение",
       optional: "необязательно",
       messagePlaceholder: "Расскажите, что происходит с волосами",
@@ -195,6 +202,8 @@ const copy = {
       successTitle: "Заявка отправлена.",
       successText:
         "Спасибо! Заявка ожидает подтверждения — я проверю выбранное время и подтвержу запись.",
+      successTextSaturday:
+        "Спасибо! Я рассмотрю заявку и предложу точное время — после вашего согласия запись будет подтверждена.",
       successPhone: "Подтверждение придёт SMS на ваш номер.",
       successInstagram: "Подтверждение придёт сообщением в Instagram.",
       successEmail:
@@ -326,8 +335,8 @@ const copy = {
       title: "Let’s start with a",
       titleEm: "conversation.",
       text: "Choose a date and time, leave your details — I will confirm the visit and ask a few questions beforehand.",
-      address: "22122 Sherman Way #104, Canoga Park, CA 91303",
-      schedule: "Mon–Sat · 10AM–6PM",
+      address: ADDRESS,
+      schedule: "Mon–Fri · 10AM–6PM · Sat by request",
       date: "Date",
       time: "Time",
       pickDate: "Choose a day",
@@ -346,6 +355,13 @@ const copy = {
       select: "Choose a treatment",
       pickServiceFirst: "Choose a treatment first",
       noSlots: "No openings for this treatment on that day — please pick another date.",
+      saturdayNote:
+        "Saturday is by request: I'll get in touch and suggest an exact time.",
+      windowLabel: "Preferred time of day",
+      windowAny: "Any time",
+      windowMorning: "Morning",
+      windowAfternoon: "Afternoon",
+      windowEvening: "Evening",
       message: "Message",
       optional: "optional",
       messagePlaceholder: "Tell me what is happening with your hair",
@@ -355,6 +371,8 @@ const copy = {
       successTitle: "Request sent.",
       successText:
         "Thank you! Your request is waiting for confirmation — I'll check the time and confirm your visit.",
+      successTextSaturday:
+        "Thank you! I'll review your request and suggest an exact time — once you accept it, the visit is confirmed.",
       successPhone: "The confirmation will come by text message.",
       successInstagram: "The confirmation will come as an Instagram message.",
       successEmail:
@@ -1000,6 +1018,8 @@ function isDateOpen(iso: string, now = new Date()) {
   const date = fromISODate(iso);
   if (date.getDay() === 0) return false;
   if (date < startOfDay(now)) return false;
+  // Saturday is by request: no slot grid, but the day can be requested.
+  if (date.getDay() === 6) return true;
   return availableSlots(iso, MEETING_MINUTES, now).length > 0;
 }
 
@@ -1156,6 +1176,9 @@ function upcomingOpenDays(count = 18, now = new Date()) {
 // The booking "open days" list depends on the viewer's local time (timezone +
 // today), which differs between the server and the browser. Render an empty list
 // on the server and populate it on the client so hydration never mismatches.
+// The server snapshot must keep the same array identity across calls — React
+// warns and re-renders endlessly when `useSyncExternalStore` returns a new one.
+const EMPTY_OPEN_DAYS: string[] = [];
 let openDaysCache: string[] | null = null;
 
 function getOpenDays(): string[] {
@@ -1163,12 +1186,17 @@ function getOpenDays(): string[] {
   return openDaysCache;
 }
 
+function getServerOpenDays(): string[] {
+  return EMPTY_OPEN_DAYS;
+}
+
 function subscribeToOpenDays(): () => void {
   return () => {};
 }
 
 function formatOpenDay(iso: string, language: Language) {
-  return fromISODate(iso).toLocaleDateString(
+  const date = fromISODate(iso);
+  const day = date.toLocaleDateString(
     language === "ru" ? "ru-RU" : "en-GB",
     {
       weekday: "short",
@@ -1176,6 +1204,8 @@ function formatOpenDay(iso: string, language: Language) {
       month: "long",
     },
   );
+  if (date.getDay() !== 6) return day;
+  return `${day} · ${language === "ru" ? "по запросу" : "by request"}`;
 }
 
 export default function Home({
@@ -1353,13 +1383,17 @@ export default function Home({
   const openDays = useSyncExternalStore(
     subscribeToOpenDays,
     getOpenDays,
-    () => [],
+    getServerOpenDays,
   );
   // The chosen treatment decides how long the visit is, which decides the
   // offered start times — so a treatment must be picked before a time.
   const serviceDuration = selectedService ? serviceMinutes(selectedService) : null;
+  // Saturday visits are by request: the client asks for the day (optionally a
+  // rough time of day), Olga proposes the exact time. No slot grid is shown.
+  const saturdaySelected =
+    selectedDate !== "" && fromISODate(selectedDate).getDay() === 6;
   const timeSlots =
-    selectedDate && serviceDuration !== null
+    selectedDate && serviceDuration !== null && !saturdaySelected
       ? availableSlots(selectedDate, serviceDuration)
       : [];
 
@@ -1395,7 +1429,7 @@ export default function Home({
   // async response, so the effect never sets state during render (avoids
   // react-hooks/set-state-in-effect).
   useEffect(() => {
-    if (!selectedDate || serviceDuration === null) return;
+    if (!selectedDate || serviceDuration === null || saturdaySelected) return;
     const daySlots = availableSlots(selectedDate, serviceDuration);
     if (daySlots.length === 0) return; // nothing to check; the form shows a hint
     let cancelled = false;
@@ -1425,7 +1459,7 @@ export default function Home({
     return () => {
       cancelled = true;
     };
-  }, [selectedDate, selectedService, serviceDuration]);
+  }, [selectedDate, selectedService, serviceDuration, saturdaySelected]);
 
   // Busy slots only apply to the date + treatment they were fetched for;
   // "checking" is true until a result has arrived for the current pair.
@@ -1455,6 +1489,7 @@ export default function Home({
       email: String(data.get("email") ?? "").trim(),
       date: String(data.get("date") ?? "").trim(),
       time: String(data.get("time") ?? "").trim(),
+      preferredWindow: String(data.get("preferredWindow") ?? "").trim(),
       service: String(data.get("service") ?? "").trim(),
       message: String(data.get("message") ?? "").trim(),
       language,
@@ -1976,7 +2011,11 @@ export default function Home({
             <div className="form-success">
               <span className="success-mark">✓</span>
               <h3>{t.booking.successTitle}</h3>
-              <p>{t.booking.successText}</p>
+              <p>
+                {saturdaySelected
+                  ? t.booking.successTextSaturday
+                  : t.booking.successText}
+              </p>
               <p className="booking-pending-note">
                 {contactType === "instagram"
                   ? t.booking.successInstagram
@@ -2096,36 +2135,51 @@ export default function Home({
                   ))}
                 </select>
               </label>
-              <label>
-                <span>{t.booking.time}</span>
-                <select
-                  name="time"
-                  required
-                  defaultValue=""
-                  key={`${selectedDate}·${selectedService}`}
-                  disabled={!selectedDate || serviceDuration === null || slotsChecking}
-                >
-                  <option value="" disabled>
-                    {serviceDuration === null ? t.booking.pickServiceFirst : t.booking.pickTime}
-                  </option>
-                  {timeSlots.map((slot) => {
-                    const busy = busySlots.includes(slot);
-                    return (
-                      <option key={slot} value={slot} disabled={busy}>
-                        {busy ? `${slot} · ${t.booking.busy}` : slot}
-                      </option>
-                    );
-                  })}
-                </select>
-                {selectedDate && slotsChecking ? (
-                  <small className="form-hint">{t.booking.checkingTime}</small>
-                ) : selectedDate &&
-                  serviceDuration !== null &&
-                  !slotsChecking &&
-                  timeSlots.length === 0 ? (
-                  <small className="form-hint">{t.booking.noSlots}</small>
-                ) : null}
-              </label>
+              {saturdaySelected ? (
+                <label>
+                  <span>
+                    {t.booking.windowLabel} <small>{t.booking.optional}</small>
+                  </span>
+                  <select name="preferredWindow" defaultValue="" key={selectedDate}>
+                    <option value="">{t.booking.windowAny}</option>
+                    <option value="morning">{t.booking.windowMorning}</option>
+                    <option value="afternoon">{t.booking.windowAfternoon}</option>
+                    <option value="evening">{t.booking.windowEvening}</option>
+                  </select>
+                  <small className="form-hint">{t.booking.saturdayNote}</small>
+                </label>
+              ) : (
+                <label>
+                  <span>{t.booking.time}</span>
+                  <select
+                    name="time"
+                    required
+                    defaultValue=""
+                    key={`${selectedDate}·${selectedService}`}
+                    disabled={!selectedDate || serviceDuration === null || slotsChecking}
+                  >
+                    <option value="" disabled>
+                      {serviceDuration === null ? t.booking.pickServiceFirst : t.booking.pickTime}
+                    </option>
+                    {timeSlots.map((slot) => {
+                      const busy = busySlots.includes(slot);
+                      return (
+                        <option key={slot} value={slot} disabled={busy}>
+                          {busy ? `${slot} · ${t.booking.busy}` : slot}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {selectedDate && slotsChecking ? (
+                    <small className="form-hint">{t.booking.checkingTime}</small>
+                  ) : selectedDate &&
+                    serviceDuration !== null &&
+                    !slotsChecking &&
+                    timeSlots.length === 0 ? (
+                    <small className="form-hint">{t.booking.noSlots}</small>
+                  ) : null}
+                </label>
+              )}
               <label className="span-2">
                 <span>
                   {t.booking.message} <small>{t.booking.optional}</small>

@@ -15,6 +15,17 @@ export function isValidDate(value: string): boolean {
   return !Number.isNaN(Date.parse(value));
 }
 
+// Weekday of a stored "YYYY-MM-DD" date (0 = Sunday … 6 = Saturday),
+// independent of the runtime time zone.
+export function dayOfWeek(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
+
+// Saturday visits are by request: no fixed slot, Olga proposes a time.
+export function isSaturday(date: string): boolean {
+  return dayOfWeek(date) === 6;
+}
+
 export function isValidTime(value: string): boolean {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value);
   if (!match) return false;

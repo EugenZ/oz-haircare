@@ -1,0 +1,1 @@
+ALTER TABLE "bookings" ADD COLUMN "preferred_window" text DEFAULT '' NOT NULL;

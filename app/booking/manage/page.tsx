@@ -9,7 +9,7 @@ import {
   proposalExpired,
   slotAvailability,
 } from "@/lib/bookings";
-import { formatSlot } from "@/lib/messages";
+import { formatByRequestDay, formatSlot } from "@/lib/messages";
 import { findService, formatDuration, serviceMinutes } from "@/lib/services";
 import { slotsForDuration } from "@/lib/slots";
 import { slotStartsInPast, todayInPracticeZone } from "@/lib/time";
@@ -93,12 +93,15 @@ export default async function ManageBookingPage({ searchParams }: Props) {
   // and which alternative times Olga can propose.
   const duration = serviceMinutes(row.service);
   const treatment = findService(row.service);
-  const past = slotStartsInPast(row.date, row.time);
+  // A Saturday by-request booking has no time yet: nothing to check against
+  // the calendar, and Olga must propose a time instead of confirming directly.
+  const byRequest = row.time === "";
+  const past = !byRequest && slotStartsInPast(row.date, row.time);
   const taken =
-    row.status === "pending" && !past
+    row.status === "pending" && !byRequest && !past
       ? (await slotAvailability(row.date, row.time, ctx, row.id, duration)).taken
       : false;
-  const canConfirm = row.status === "pending" && !past && !taken;
+  const canConfirm = row.status === "pending" && !byRequest && !past && !taken;
   const actionable = row.status === "pending" || row.status === "proposed";
   const href = contactHref(row);
   const hidden = <input type="hidden" name="token" value={token} />;
@@ -116,7 +119,11 @@ export default async function ManageBookingPage({ searchParams }: Props) {
         <dt>Статус</dt>
         <dd>{STATUS_LABEL[row.status] ?? row.status}</dd>
         <dt>Время</dt>
-        <dd>{formatSlot(row.date, row.time, "ru")}</dd>
+        <dd>
+          {byRequest
+            ? formatByRequestDay(row.date, row.preferredWindow, "ru")
+            : formatSlot(row.date, row.time, "ru")}
+        </dd>
         {row.status === "proposed" && row.proposedDate && row.proposedTime ? (
           <>
             <dt>Предложено</dt>
@@ -170,8 +177,14 @@ export default async function ManageBookingPage({ searchParams }: Props) {
           {row.status === "pending" && past ? (
             <BookingNotice tone="error">Это время уже прошло.</BookingNotice>
           ) : null}
+          {row.status === "pending" && byRequest ? (
+            <BookingNotice tone="ok">
+              Заявка «по запросу»: фиксированного времени нет — предложите клиенту
+              конкретное время ниже.
+            </BookingNotice>
+          ) : null}
           <div className="booking-actions">
-            {row.status === "pending" ? (
+            {row.status === "pending" && !byRequest ? (
               <form method="post" action={`/api/bookings/${row.id}/confirm`}>
                 {hidden}
                 <button className="button button-dark" type="submit" disabled={!canConfirm}>
@@ -193,7 +206,9 @@ export default async function ManageBookingPage({ searchParams }: Props) {
             action={`/api/bookings/${row.id}/propose`}
           >
             {hidden}
-            <p className="eyebrow">Предложить другое время</p>
+            <p className="eyebrow">
+              {byRequest ? "Предложить время" : "Предложить другое время"}
+            </p>
             <label>
               <span>Дата</span>
               <input

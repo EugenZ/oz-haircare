@@ -15,7 +15,7 @@
 // booking page for Apple Calendar). Times are written in UTC so every calendar
 // shows the Los Angeles slot correctly.
 
-import { ADDRESS, formatSlot, type Language } from "./messages";
+import { ADDRESS, formatByRequestDay, formatSlot, type Language, type PreferredWindow } from "./messages";
 import { formatDuration, serviceMinutes } from "./services";
 import { addMinutesToClock, MEETING_MINUTES, utcStamp, zonedToUtc } from "./time";
 
@@ -29,7 +29,8 @@ export type BookingPayload = {
   contactNormalized?: string; // E.164 phone or bare Instagram handle
   email?: string;
   date: string; // "YYYY-MM-DD"
-  time: string; // "HH:MM"
+  time: string; // "HH:MM"; "" for a Saturday by-request booking
+  preferredWindow?: PreferredWindow | "";
   service?: string;
   message?: string;
   language?: Language;
@@ -210,12 +211,20 @@ function contactLabel(payload: BookingPayload): string {
   return `${kind}: ${payload.contact}${payload.email ? ` · ${payload.email}` : ""}`;
 }
 
+// The chosen slot, or the by-request day (+ preferred window) when no fixed
+// time exists yet.
+function payloadSlot(payload: BookingPayload, lang: Language): string {
+  return payload.time
+    ? formatSlot(payload.date, payload.time, lang)
+    : formatByRequestDay(payload.date, payload.preferredWindow ?? "", lang);
+}
+
 function detailsTable(payload: BookingPayload): string {
   const rows: [string, string][] = [
     ["Клиент / Client", payload.name],
     ["Контакт / Contact", contactLabel(payload)],
     ["Услуга / Service", payload.service || "—"],
-    ["Дата / Date", formatSlot(payload.date, payload.time, "ru")],
+    ["Дата / Date", payloadSlot(payload, "ru")],
   ];
   const body = rows
     .map(
@@ -255,11 +264,14 @@ export function practitionerRequestEmail(
   payload: BookingPayload,
   options: { manageUrl?: string },
 ): EmailContent {
-  const slot = formatSlot(payload.date, payload.time, "ru");
+  const slot = payloadSlot(payload, "ru");
   if (!options.manageUrl) {
     const actions = [
       ...directContactLinks(payload),
-      link(buildInviteFromPayload(payload).calendarUrl, "Добавить в мой календарь / Add to my calendar"),
+      // A by-request booking has no time yet — nothing to add to the calendar.
+      ...(payload.time
+        ? [link(buildInviteFromPayload(payload).calendarUrl, "Добавить в мой календарь / Add to my calendar")]
+        : []),
     ];
     return {
       subject: `Новая заявка — свяжитесь с клиентом сами · ${payload.name} · ${slot}`,
@@ -274,7 +286,11 @@ ${detailsTable(payload)}
     subject: `Новая заявка · ${payload.name} · ${slot}`,
     html: `<p>Новая заявка на встречу${payload.id ? ` #${payload.id}` : ""}.</p>${detailsTable(payload)}
 <p style="margin-top:16px">${link(options.manageUrl, "Подтвердить, отклонить или предложить другое время →")}</p>
-<p style="color:#8a8a8a;font-size:12px">Событие в календаре создаётся только после подтверждения.</p>${footer}`,
+<p style="color:#8a8a8a;font-size:12px">${
+      payload.time
+        ? "Событие в календаре создаётся только после подтверждения."
+        : "Заявка «по запросу» без фиксированного времени — предложите клиенту конкретное время."
+    }</p>${footer}`,
   };
 }
 
@@ -283,7 +299,7 @@ export function adminSaveFailedEmail(
   payload: BookingPayload,
   failure: { kind: string; code?: string; message: string },
 ): EmailContent {
-  const slot = formatSlot(payload.date, payload.time, "ru");
+  const slot = payloadSlot(payload, "ru");
   const hint =
     failure.kind === "not_configured"
       ? "DATABASE_URL (or PGUSER/PGHOST/PGPASSWORD) is not set for the Worker."
@@ -307,7 +323,7 @@ export function practitionerResponseEmail(
   payload: BookingPayload,
   accepted: boolean,
 ): EmailContent {
-  const slot = formatSlot(payload.date, payload.time, "ru");
+  const slot = payloadSlot(payload, "ru");
   return {
     subject: accepted
       ? `Клиент принял время · ${payload.name} · ${slot}`
@@ -323,20 +339,27 @@ export function practitionerResponseEmail(
 // Client: request received (sent right after submission, no calendar file yet).
 export function clientReceivedEmail(payload: BookingPayload, siteUrl?: string): EmailContent {
   const lang = payload.language ?? "ru";
-  const slot = formatSlot(payload.date, payload.time, lang);
+  const slot = payloadSlot(payload, lang);
   const home = siteUrl ? `<p style="margin-top:16px">${link(siteUrl, siteUrl)}</p>` : "";
+  const next = payload.time
+    ? lang === "en"
+      ? "Olga will check the time and confirm your visit. You'll get the confirmation with a calendar invite."
+      : "Ольга проверит время и подтвердит запись — вы получите подтверждение с приглашением в календарь."
+    : lang === "en"
+      ? "Olga will suggest a time for your request. Once you accept it, you'll get the confirmation with a calendar invite."
+      : "Ольга предложит время для вашей заявки. После подтверждения вы получите приглашение в календарь.";
   return lang === "en"
     ? {
         subject: `Request received · OZ SPA · ${slot}`,
         html: `<p>Thank you, ${esc(payload.name)}! Your request has been received.</p>
           <p>${esc(slot)} · ${esc(ADDRESS)}</p>
-          <p>Olga will check the time and confirm your visit. You'll get the confirmation with a calendar invite.</p>${home}`,
+          <p>${next}</p>${home}`,
       }
     : {
         subject: `Заявка получена · OZ SPA · ${slot}`,
         html: `<p>Спасибо, ${esc(payload.name)}! Ваша заявка получена.</p>
           <p>${esc(slot)} · ${esc(ADDRESS)}</p>
-          <p>Ольга проверит время и подтвердит запись — вы получите подтверждение с приглашением в календарь.</p>${home}`,
+          <p>${next}</p>${home}`,
       };
 }
 
@@ -379,18 +402,26 @@ export function clientProposalEmail(
   viewUrl: string,
 ): EmailContent {
   const lang = payload.language ?? "ru";
-  const requested = formatSlot(payload.date, payload.time, lang);
+  const requested = payloadSlot(payload, lang);
   const slot = formatSlot(proposed.date, proposed.time, lang);
+  // A by-request booking had no fixed time, so nothing "doesn't work".
+  const lead = payload.time
+    ? lang === "en"
+      ? `${esc(payload.name)}, unfortunately ${esc(requested)} doesn't work.`
+      : `${esc(payload.name)}, к сожалению, ${esc(requested)} не получится.`
+    : lang === "en"
+      ? `${esc(payload.name)}, Olga has reviewed your request.`
+      : `${esc(payload.name)}, Ольга рассмотрела вашу заявку.`;
   return lang === "en"
     ? {
         subject: `New time suggested · OZ SPA · ${slot}`,
-        html: `<p>${esc(payload.name)}, unfortunately ${esc(requested)} doesn't work.</p>
+        html: `<p>${lead}</p>
           <p>Olga suggests <strong>${esc(slot)}</strong> · ${esc(ADDRESS)}.</p>
           <p style="margin-top:16px">${link(viewUrl, "Accept or decline →")}</p>`,
       }
     : {
         subject: `Предложено другое время · OZ SPA · ${slot}`,
-        html: `<p>${esc(payload.name)}, к сожалению, ${esc(requested)} не получится.</p>
+        html: `<p>${lead}</p>
           <p>Ольга предлагает <strong>${esc(slot)}</strong> · ${esc(ADDRESS)}.</p>
           <p style="margin-top:16px">${link(viewUrl, "Принять или отказаться →")}</p>`,
       };
@@ -399,7 +430,7 @@ export function clientProposalEmail(
 // Client: Olga declined the request.
 export function clientDeclinedEmail(payload: BookingPayload, bookAgainUrl: string): EmailContent {
   const lang = payload.language ?? "ru";
-  const slot = formatSlot(payload.date, payload.time, lang);
+  const slot = payloadSlot(payload, lang);
   return lang === "en"
     ? {
         subject: `Booking update · OZ SPA`,

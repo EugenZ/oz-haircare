@@ -9,6 +9,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type { JournalArticle } from "../lib/articles";
+import type { PreferredWindow } from "../lib/messages";
 
 // Lifecycle of a booking request:
 //   pending   — submitted by the client, waiting for Olga
@@ -41,7 +42,14 @@ export const bookings = pgTable(
     contactNormalized: text("contact_normalized").notNull().default(""),
     email: text("email").notNull().default(""),
     date: text("date").notNull(),
+    // "" for a Saturday by-request booking: no fixed slot until Olga proposes
+    // a time and the client accepts it (then date/time hold the agreed slot).
     time: text("time").notNull(),
+    // Optional rough time-of-day the client prefers for a by-request booking.
+    preferredWindow: text("preferred_window")
+      .$type<PreferredWindow | "">()
+      .notNull()
+      .default(""),
     service: text("service").notNull().default(""),
     message: text("message").notNull().default(""),
     language: text("language").$type<"ru" | "en">().notNull().default("ru"),

@@ -571,6 +571,57 @@ test("rejects an incomplete booking request", async () => {
   assert.match(body.error, /required/);
 });
 
+// Saturday visits are by request (no fixed slot); Sunday is a day off.
+const SATURDAY_DATE = "2030-11-02";
+const SUNDAY_DATE = "2030-11-03";
+
+test("accepts a Saturday by-request booking and rejects fixed Saturday slots", async () => {
+  const base = {
+    name: "Test Person",
+    contactType: "phone",
+    contact: "+13105550123",
+    service: "Full hair restoration ritual",
+    language: "en",
+  };
+
+  const request = await postBooking({
+    ...base,
+    date: SATURDAY_DATE,
+    time: "",
+    preferredWindow: "morning",
+  });
+  assert.equal(request.status, 201);
+  const body = await request.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.status, "pending");
+
+  // No window is fine too.
+  const anyWindow = await postBooking({ ...base, date: SATURDAY_DATE, time: "" });
+  assert.equal(anyWindow.status, 201);
+
+  const withTime = await postBooking({ ...base, date: SATURDAY_DATE, time: "10:00" });
+  assert.equal(withTime.status, 400);
+  assert.match((await withTime.json()).error, /by request/);
+
+  const sunday = await postBooking({ ...base, date: SUNDAY_DATE, time: "10:00" });
+  assert.equal(sunday.status, 400);
+  assert.match((await sunday.json()).error, /day off/);
+
+  const weekdayNoTime = await postBooking({ ...base, date: FUTURE_DATE, time: "" });
+  assert.equal(weekdayNoTime.status, 400);
+
+  const badWindow = await postBooking({
+    ...base,
+    date: SATURDAY_DATE,
+    time: "",
+    preferredWindow: "night",
+  });
+  assert.equal(badWindow.status, 400);
+
+  const pastSaturday = await postBooking({ ...base, date: "2020-01-04", time: "" });
+  assert.equal(pastSaturday.status, 400);
+});
+
 test("wires the booking form to the pending flow and the contact toggle", async () => {
   const [page, route, bookingsLib, email] = await Promise.all([
     readFile(new URL("app/home-client.tsx", projectRoot), "utf8"),
@@ -591,9 +642,20 @@ test("wires the booking form to the pending flow and the contact toggle", async 
   assert.match(page, /t\.booking\.successInstagram/);
   assert.match(page, /t\.booking\.successPhone/);
   assert.doesNotMatch(page, /inviteUrl/);
+  // Saturday by-request flow: window select instead of the slot grid, the
+  // updated schedule, and the shared address constant (with USA).
+  assert.match(page, /name="preferredWindow"/);
+  assert.match(page, /t\.booking\.saturdayNote/);
+  assert.match(page, /t\.booking\.successTextSaturday/);
+  assert.match(page, /saturdaySelected/);
+  assert.match(page, /Сб — по запросу/);
+  assert.match(page, /Sat by request/);
+  assert.match(page, /address: ADDRESS/);
   assert.match(route, /export async function POST/);
   assert.match(route, /createBooking/);
   assert.match(route, /parseContact/);
+  assert.match(route, /preferredWindow/);
+  assert.match(route, /dayOfWeek/);
   assert.doesNotMatch(route, /createCalendarEvent/);
   assert.match(bookingsLib, /getDb\(\)/);
   assert.match(bookingsLib, /status: "pending"/);
@@ -1604,4 +1666,73 @@ test("renders RU/EN SMS and Instagram message templates", tsOnly, async () => {
   assert.match(proposed, /suggests/);
   assert.match(proposed, /accept or decline/);
   assert.match(clientMessageText("declined", { name: "Ann", language: "en", slot, url: "https://site/#booking" }), /another time/);
+});
+
+test("formats by-request days and proposals without a previous slot", tsOnly, async () => {
+  const { clientMessageText, formatSlot, formatByRequestDay } = await importLib("messages");
+
+  // An empty time formats as the day alone (no trailing comma / clock).
+  const day = formatSlot("2030-11-02", "", "ru");
+  assert.match(day, /ноябр/);
+  assert.doesNotMatch(day, /\d{1,2}:\d{2}/);
+  assert.doesNotMatch(day, /,\s*$/);
+
+  assert.match(formatByRequestDay("2030-11-02", "morning", "ru"), /по запросу \(утро\)/);
+  assert.match(formatByRequestDay("2030-11-02", "evening", "en"), /by request \(evening\)/);
+  const noWindow = formatByRequestDay("2030-11-02", "", "en");
+  assert.match(noWindow, /by request/);
+  assert.doesNotMatch(noWindow, /\(/);
+
+  // A by-request proposal has no previous slot to reject.
+  const proposed = clientMessageText("proposed", {
+    name: "Ann",
+    language: "en",
+    slot: formatSlot("2030-11-02", "11:00", "en"),
+    url: "https://v",
+  });
+  assert.match(proposed, /suggests a time for your request/);
+  assert.doesNotMatch(proposed, /doesn't work/);
+  const proposedRu = clientMessageText("proposed", {
+    name: "Анна",
+    language: "ru",
+    slot: formatSlot("2030-11-02", "11:00", "ru"),
+    url: "https://v",
+  });
+  assert.match(proposedRu, /предлагает время для вашей заявки/);
+  assert.doesNotMatch(proposedRu, /не получится/);
+});
+
+test("emails a by-request booking without a fixed slot", tsOnly, async () => {
+  const { clientReceivedEmail, clientProposalEmail, practitionerRequestEmail } =
+    await importLib("email");
+
+  const payload = {
+    name: "Анна",
+    contact: "+1 310 555 0123",
+    contactType: "phone",
+    contactNormalized: "+13105550123",
+    date: "2030-11-02",
+    time: "",
+    preferredWindow: "morning",
+    service: "Диагностика",
+    language: "ru",
+  };
+
+  const received = clientReceivedEmail(payload);
+  assert.match(received.subject, /по запросу \(утро\)/);
+  assert.match(received.html, /предложит время/);
+  assert.doesNotMatch(received.html, /\d{1,2}:\d{2}/);
+
+  const proposal = clientProposalEmail(payload, { date: "2030-11-02", time: "11:00" }, "https://v");
+  assert.match(proposal.html, /рассмотрела вашу заявку/);
+  assert.doesNotMatch(proposal.html, /не получится/);
+  assert.match(proposal.html, /11:00/);
+
+  // Without a stored row Olga gets the manual email — no calendar link for a
+  // booking that has no time yet.
+  const manual = practitionerRequestEmail(payload, {});
+  assert.match(manual.subject, /по запросу/);
+  assert.doesNotMatch(manual.html, /calendar\.google\.com/);
+  const managed = practitionerRequestEmail(payload, { manageUrl: "https://oz.example/m" });
+  assert.match(managed.html, /предложите клиенту конкретное время/);
 });

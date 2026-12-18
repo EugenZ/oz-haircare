@@ -39,7 +39,13 @@ import {
 import { emailConfig, envFlag, envNumber, googleConfig, siteUrl } from "./env";
 import { describeDbError, type DbFailure } from "./errors";
 import { createCalendarEvent, fetchBusySlotsForDay, type GoogleCalendarConfig } from "./google";
-import { clientMessageText, formatSlot, pickLanguage, type ClientMessageKind } from "./messages";
+import {
+  clientMessageText,
+  formatSlot,
+  pickLanguage,
+  type ClientMessageKind,
+  type PreferredWindow,
+} from "./messages";
 import { serviceMinutes } from "./services";
 import { clockToMinutes } from "./slots";
 import { MEETING_MINUTES, slotStartsInPast } from "./time";
@@ -126,6 +132,7 @@ export function toPayload(
     email: row.email,
     date: slot.date,
     time: slot.time,
+    preferredWindow: row.preferredWindow,
     service: row.service,
     message: row.message,
     language: pickLanguage(row.language),
@@ -224,7 +231,8 @@ export type NewBookingInput = {
   contactNormalized: string;
   email: string;
   date: string;
-  time: string;
+  time: string; // "" for a Saturday by-request booking
+  preferredWindow: PreferredWindow | "";
   service: string;
   message: string;
   language: "ru" | "en";
@@ -371,7 +379,8 @@ async function notifyClient(
       name: row.name,
       language,
       slot: formatSlot(proposed.date, proposed.time, language),
-      previousSlot: formatSlot(row.date, row.time, language),
+      // A by-request booking had no fixed time, so there is nothing to reject.
+      previousSlot: row.time ? formatSlot(row.date, row.time, language) : undefined,
       url: view,
     });
   } else {
@@ -474,6 +483,8 @@ export function confirmBooking(id: number, token: string, ctx: BookingContext) {
     const row = await findBookingByToken(id, token, "manage");
     if (!row) return fail("not_found");
     if (row.status !== "pending") return fail("invalid_state");
+    // A by-request booking has no time yet: Olga must propose one first.
+    if (!row.time) return fail("invalid_input");
     if (slotStartsInPast(row.date, row.time)) return fail("past");
     const slot = await slotAvailability(row.date, row.time, ctx, row.id, serviceMinutes(row.service));
     if (slot.taken) return fail("slot_taken");

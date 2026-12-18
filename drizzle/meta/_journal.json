@@ -21,6 +21,13 @@
       "when": 1793083759927,
       "tag": "0002_journal_articles",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797631225625,
+      "tag": "0003_fantastic_the_renegades",
+      "breakpoints": true
     }
   ]
 }
