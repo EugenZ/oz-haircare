@@ -12,6 +12,7 @@ export const siteHeaderCopy = {
     nav: {
       about: "Обо мне",
       services: "Процедуры",
+      care: "Уход",
       journal: "Полезно",
       gallery: "Работы",
       book: "Записаться",
@@ -25,6 +26,7 @@ export const siteHeaderCopy = {
     nav: {
       about: "About",
       services: "Treatments",
+      care: "Care",
       journal: "Journal",
       gallery: "Work",
       book: "Book a visit",
@@ -94,11 +96,14 @@ export function SiteHeader({
         <a href={section("services")} onClick={closeMenu}>
           {t.nav.services}
         </a>
+        <a href={section("gallery")} onClick={closeMenu}>
+          {t.nav.gallery}
+        </a>
         <a href={section("journal")} onClick={closeMenu}>
           {t.nav.journal}
         </a>
-        <a href={section("gallery")} onClick={closeMenu}>
-          {t.nav.gallery}
+        <a href={section("home-care")} onClick={closeMenu}>
+          {t.nav.care}
         </a>
         <a className="nav-cta" href={section("booking")} onClick={closeMenu}>
           {t.nav.book} <span>↗</span>

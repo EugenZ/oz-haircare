@@ -12,7 +12,14 @@ import {
   toPayload,
 } from "@/lib/bookings";
 import { buildInviteFromPayload } from "@/lib/email";
-import { ADDRESS, ADDRESS_MAPS_URL, formatSlot, pickLanguage, viewCopy } from "@/lib/messages";
+import {
+  ADDRESS,
+  ADDRESS_MAPS_URL,
+  formatByRequestDay,
+  formatSlot,
+  pickLanguage,
+  viewCopy,
+} from "@/lib/messages";
 import { findService, formatDuration } from "@/lib/services";
 import { BookingNotice, BookingShell, firstParam } from "../booking-shell";
 
@@ -59,6 +66,8 @@ export default async function ViewBookingPage({ searchParams }: Props) {
   const lang = pickLanguage(row.language);
   const ctx = bookingContext();
   const payload = toPayload(row);
+  // A Saturday by-request booking has no fixed time until Olga proposes one.
+  const byRequest = row.time === "";
   const treatment = findService(row.service);
   const expired = proposalExpired(row, ctx.proposalTtlHours);
   const doneText =
@@ -88,7 +97,11 @@ export default async function ViewBookingPage({ searchParams }: Props) {
             : "—"}
         </dd>
         <dt>{row.status === "proposed" ? viewCopy.requested[lang] : viewCopy.when[lang]}</dt>
-        <dd>{formatSlot(row.date, row.time, lang)}</dd>
+        <dd>
+          {byRequest
+            ? formatByRequestDay(row.date, row.preferredWindow, lang)
+            : formatSlot(row.date, row.time, lang)}
+        </dd>
         <dt>{viewCopy.where[lang]}</dt>
         <dd>
           <a href={ADDRESS_MAPS_URL} target="_blank" rel="noreferrer">
@@ -97,11 +110,13 @@ export default async function ViewBookingPage({ searchParams }: Props) {
         </dd>
       </dl>
 
-      {row.status === "pending" ? <p>{viewCopy.pending[lang]}</p> : null}
+      {row.status === "pending" ? (
+        <p>{byRequest ? viewCopy.pendingByRequest[lang] : viewCopy.pending[lang]}</p>
+      ) : null}
 
       {row.status === "proposed" && row.proposedDate && row.proposedTime ? (
         <>
-          <p>{viewCopy.proposedLead[lang]}</p>
+          <p>{byRequest ? viewCopy.proposedLeadByRequest[lang] : viewCopy.proposedLead[lang]}</p>
           <p className="booking-slot">{formatSlot(row.proposedDate, row.proposedTime, lang)}</p>
           {expired ? (
             <p>{viewCopy.proposalExpired[lang]}</p>

@@ -20,6 +20,7 @@ export const DEFAULT_SERVICE_MINUTES = 60;
 
 export const SERVICES: Treatment[] = [
   { id: "diagnosis", title: { ru: "Диагностика кожи головы и волос", en: "Scalp and hair diagnosis" }, minutes: 60 },
+  { id: "home-care", title: { ru: "Подбор домашнего ухода", en: "Home care routine" }, minutes: 30 },
   { id: "detox", title: { ru: "Детокс кожи головы и балансирующий ритуал", en: "Scalp detox and balancing ritual" }, minutes: 90 },
   { id: "full-ritual", title: { ru: "Полный ритуал восстановления волос", en: "Full hair restoration ritual" }, minutes: 180 },
   { id: "basic-restoration", title: { ru: "Базовое восстановление", en: "Basic restoration" }, minutes: 120 },

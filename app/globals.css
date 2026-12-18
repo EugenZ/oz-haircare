@@ -212,6 +212,28 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
 .article-card a { border-bottom: 1px solid var(--ink); font-size: 11px; margin-top: auto; padding-bottom: 4px; width: max-content; }
 .article-card a span { margin-left: 10px; }
 
+.home-care { background: var(--paper); }
+.home-care-heading { align-items: end; display: flex; justify-content: space-between; }
+.home-care-grid { display: grid; gap: 40px 4vw; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 62px; }
+.home-care-step { border-top: 1px solid var(--line); padding-top: 20px; }
+.home-care-step-number { color: var(--clay); font-family: var(--display); font-size: 16px; font-style: italic; }
+.home-care-step h3 { font-family: var(--display); font-size: clamp(24px, 2.4vw, 34px); font-weight: 400; letter-spacing: -.03em; line-height: 1.04; margin: 10px 0 6px; }
+.home-care-step-intro { color: var(--ink-soft); font-size: 13px; line-height: 1.55; margin: 0 0 18px; max-width: 460px; }
+.home-care-list { display: grid; gap: 16px; list-style: none; margin: 0; padding: 0; }
+.home-care-item { display: grid; gap: 4px; }
+.home-care-name { font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.home-care-product-note { color: var(--ink-soft); font-size: 13px; line-height: 1.5; margin: 0; max-width: 460px; }
+.home-care-suits { color: var(--clay); font-size: 11px; letter-spacing: .06em; }
+.home-care-footnote { border-left: 2px solid var(--clay); color: var(--ink-soft); font-size: 13px; line-height: 1.6; margin: 44px 0 0; max-width: 640px; padding-left: 16px; }
+.home-care-cta { align-items: center; border: 1px solid var(--line); display: flex; gap: 32px; justify-content: space-between; margin-top: 34px; padding: 28px 32px; }
+.home-care-cta h3 { font-family: var(--display); font-size: clamp(22px, 2.3vw, 30px); font-weight: 400; letter-spacing: -.03em; line-height: 1.12; margin: 0 0 8px; }
+.home-care-cta p { color: var(--ink-soft); font-size: 13px; line-height: 1.6; margin: 0; max-width: 560px; }
+.home-care-cta .button { flex-shrink: 0; white-space: nowrap; }
+.home-care-footnote a { border-bottom: 1px solid var(--ink); color: inherit; text-decoration: none; white-space: nowrap; }
+.home-care-footnote a:hover { border-bottom-color: var(--clay); color: var(--clay); }
+.home-care-footnote a span { display: inline-block; margin-left: 6px; transition: transform .2s ease; }
+.home-care-footnote a:hover span { transform: translate(2px, -2px); }
+
 .booking { background: var(--ink); color: var(--cream); display: grid; gap: 9vw; grid-template-columns: 1fr 1fr; }
 .eyebrow-light { color: var(--clay-light); }
 .eyebrow-light .eyebrow-dot { background: var(--clay-light); }
@@ -387,6 +409,7 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
   .service-card h3 { font-size: 34px; }
   .instagram-strip { grid-template-columns: 1fr 1fr; }
   .instagram-strip .button { justify-self: start; }
+  .home-care-cta { align-items: flex-start; flex-direction: column; gap: 22px; }
   .article-card { flex-basis: calc((100% - 18px) / 2); }
   .booking { gap: 50px; grid-template-columns: 1fr 1fr; }
   .site-footer { grid-template-columns: 1fr 1fr; }
@@ -457,6 +480,10 @@ h1 em, h2 em { color: var(--clay); font-style: italic; }
   .instagram-copy { max-width: 360px; }
   .gallery-carousel { margin-top: 32px; }
   .journal-carousel { margin-top: 42px; }
+  .home-care-heading { align-items: flex-start; flex-direction: column; gap: 25px; }
+  .home-care-grid { gap: 34px; margin-top: 40px; grid-template-columns: 1fr; }
+  .home-care-cta { padding: 22px 20px; }
+  .home-care-cta .button { align-self: flex-start; }
   .journal-heading-actions { align-items: flex-start; flex-direction: column; width: 100%; }
   .journal-nav { justify-content: flex-start; width: 100%; }
   .articles-grid { scroll-padding-inline: 0; }

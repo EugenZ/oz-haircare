@@ -468,6 +468,52 @@ describe("booking lifecycle on a real Postgres schema", { skip }, () => {
     );
   });
 
+  test("Saturday by-request: no direct confirm, propose -> accept fills the slot", async () => {
+    const { id, token } = await submit({
+      date: "2030-11-02", // Saturday
+      time: "",
+      preferredWindow: "morning",
+      email: "sat@oz.test",
+    });
+    let row = await bookingRow(id);
+    assert.equal(row.status, "pending");
+    assert.equal(row.time, "");
+    assert.equal(row.preferred_window, "morning");
+
+    // Direct confirm is blocked: there is no time to confirm yet.
+    const confirm = await postJson(`/api/bookings/${id}/confirm`, { token });
+    assert.equal(confirm.status, 400);
+    assert.equal((await confirm.json()).error, "invalid_input");
+    row = await bookingRow(id);
+    assert.equal(row.status, "pending");
+
+    const mark = calls.emails.length;
+    const proposed = await postForm(`/api/bookings/${id}/propose`, {
+      token,
+      date: "2030-11-02",
+      time: "11:00",
+    });
+    assert.equal(proposed.status, 303);
+    const [proposalMail] = emailsSince(mark, "sat@oz.test");
+    assert.match(proposalMail.html, /рассмотрела вашу заявку/);
+    assert.doesNotMatch(proposalMail.html, /не получится/);
+    const view = linkParams(proposalMail.html, "/booking/view", "v");
+    const [sms] = await outboxRows(id);
+    assert.equal(sms.kind, "proposed");
+    assert.match(sms.body, /предлагает время для вашей заявки/);
+    assert.doesNotMatch(sms.body, /не получится/);
+
+    const accepted = await postForm(`/api/bookings/${id}/respond`, {
+      token: view.token,
+      decision: "accept",
+    });
+    assert.equal(accepted.status, 303);
+    row = await bookingRow(id);
+    assert.equal(row.status, "confirmed");
+    assert.equal(row.date, "2030-11-02");
+    assert.equal(row.time, "11:00");
+  });
+
   test("the client can decline a proposal; Olga is notified", async () => {
     const { id, token } = await submit({ email: "eve@oz.test", time: "14:00" });
     await postJson(`/api/bookings/${id}/propose`, { token, date: "2030-11-07", time: "16:00" });

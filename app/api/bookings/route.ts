@@ -15,10 +15,16 @@ import { bookingContext, createBooking, listRecentBookings, slotAvailability } f
 import { parseContact } from "@/lib/contact";
 import { envValue } from "@/lib/env";
 import { hasBearer, unauthorized } from "@/lib/http";
-import { pickLanguage } from "@/lib/messages";
+import { pickLanguage, type PreferredWindow } from "@/lib/messages";
 import { serviceMinutes } from "@/lib/services";
 import { fitsWorkingDay } from "@/lib/slots";
-import { isValidDate, isValidTime, slotStartsInPast } from "@/lib/time";
+import {
+  dayOfWeek,
+  isValidDate,
+  isValidTime,
+  slotStartsInPast,
+  todayInPracticeZone,
+} from "@/lib/time";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,37 +47,82 @@ export async function POST(request: Request) {
   const language = pickLanguage(raw?.language);
   const say = (ru: string, en: string) => (language === "en" ? en : ru);
 
-  if (!name || !contact || !date || !time) {
+  const windowRaw = field("preferredWindow");
+  if (!["", "morning", "afternoon", "evening"].includes(windowRaw)) {
+    return Response.json({ error: "preferredWindow must be valid" }, { status: 400 });
+  }
+  const preferredWindow = windowRaw as PreferredWindow | "";
+
+  if (!name || !contact || !date) {
     return Response.json(
-      { error: "name, contact, date and time are required" },
+      { error: "name, contact and date are required" },
       { status: 400 },
     );
   }
-  if (!isValidDate(date) || !isValidTime(time)) {
-    return Response.json({ error: "date and time must be valid" }, { status: 400 });
+  if (!isValidDate(date)) {
+    return Response.json({ error: "date must be valid" }, { status: 400 });
   }
-  if (slotStartsInPast(date, time)) {
+  const weekday = dayOfWeek(date);
+  // Saturday visits are by request: no fixed slot, Olga proposes a time.
+  const byRequest = weekday === 6;
+  if (weekday === 0) {
     return Response.json(
-      { ok: false, error: say("Это время уже прошло.", "This time has already passed.") },
+      {
+        ok: false,
+        error: say(
+          "Воскресенье — выходной. Пожалуйста, выберите другой день.",
+          "Sunday is a day off. Please choose another day.",
+        ),
+      },
       { status: 400 },
     );
   }
   // The treatment occupies `minutes`; its whole duration must fit the working
   // day (10:00–18:00).
   const minutes = serviceMinutes(service);
-  if (!fitsWorkingDay(time, minutes)) {
-    return Response.json(
-      {
-        ok: false,
-        error: say(
-          "Выбранная процедура не помещается в этот час — приём идёт с 10:00 до 18:00. Пожалуйста, выберите другое время.",
-          "The selected treatment doesn't fit this slot — visits run from 10AM to 6PM. Please choose another time.",
-        ),
-        date,
-        time,
-      },
-      { status: 400 },
-    );
+  if (byRequest) {
+    if (time) {
+      return Response.json(
+        {
+          ok: false,
+          error: say(
+            "Суббота — по запросу: точное время предложит Ольга.",
+            "Saturday is by request: Olga will suggest the exact time.",
+          ),
+        },
+        { status: 400 },
+      );
+    }
+    if (date < todayInPracticeZone()) {
+      return Response.json(
+        { ok: false, error: say("Эта дата уже прошла.", "This date has already passed.") },
+        { status: 400 },
+      );
+    }
+  } else {
+    if (!time || !isValidTime(time)) {
+      return Response.json({ error: "time is required and must be valid" }, { status: 400 });
+    }
+    if (slotStartsInPast(date, time)) {
+      return Response.json(
+        { ok: false, error: say("Это время уже прошло.", "This time has already passed.") },
+        { status: 400 },
+      );
+    }
+    if (!fitsWorkingDay(time, minutes)) {
+      return Response.json(
+        {
+          ok: false,
+          error: say(
+            "Выбранная процедура не помещается в этот час — приём идёт с 10:00 до 18:00. Пожалуйста, выберите другое время.",
+            "The selected treatment doesn't fit this slot — visits run from 10AM to 6PM. Please choose another time.",
+          ),
+          date,
+          time,
+        },
+        { status: 400 },
+      );
+    }
   }
   if (email && !EMAIL_PATTERN.test(email)) {
     return Response.json(
@@ -96,20 +147,22 @@ export async function POST(request: Request) {
   }
 
   const ctx = bookingContext(request);
-  const slot = await slotAvailability(date, time, ctx, undefined, minutes);
-  if (slot.taken) {
-    return Response.json(
-      {
-        ok: false,
-        error: say(
-          "Это время уже занято. Пожалуйста, выберите другое время.",
-          "This time is already booked. Please choose another slot.",
-        ),
-        date,
-        time,
-      },
-      { status: 409 },
-    );
+  if (!byRequest) {
+    const slot = await slotAvailability(date, time, ctx, undefined, minutes);
+    if (slot.taken) {
+      return Response.json(
+        {
+          ok: false,
+          error: say(
+            "Это время уже занято. Пожалуйста, выберите другое время.",
+            "This time is already booked. Please choose another slot.",
+          ),
+          date,
+          time,
+        },
+        { status: 409 },
+      );
+    }
   }
 
   const result = await createBooking(
@@ -121,6 +174,7 @@ export async function POST(request: Request) {
       email,
       date,
       time,
+      preferredWindow: byRequest ? preferredWindow : "",
       service,
       message,
       language,
