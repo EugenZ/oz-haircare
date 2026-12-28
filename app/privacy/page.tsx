@@ -11,6 +11,7 @@ import {
   privacyHref,
   type ArticleLanguage,
 } from "@/lib/i18n";
+import { OG_IMAGE, SITE_NAME } from "@/lib/seo";
 
 type Props = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -168,7 +169,17 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
     title: `${t.title} · OZ SPA`,
     description: t.description,
     alternates: {
-      languages: { ru: privacyHref("ru"), en: privacyHref("en") },
+      canonical: privacyHref(lang),
+      languages: { ru: privacyHref("ru"), en: privacyHref("en"), "x-default": privacyHref("ru") },
+    },
+    openGraph: {
+      type: "website",
+      siteName: SITE_NAME,
+      locale: lang === "en" ? "en_US" : "ru_RU",
+      title: `${t.title} · OZ SPA`,
+      description: t.description,
+      url: privacyHref(lang),
+      images: [OG_IMAGE],
     },
   };
 }

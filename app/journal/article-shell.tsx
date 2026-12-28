@@ -12,7 +12,7 @@ export function ArticleShell({
   children: ReactNode;
 }) {
   return (
-    <main className="article-page">
+    <main className="article-page" lang={lang}>
       <SiteHeader
         language={lang}
         languageHrefs={{ ru: journalArticlePath(slug, "ru"), en: journalArticlePath(slug, "en") }}

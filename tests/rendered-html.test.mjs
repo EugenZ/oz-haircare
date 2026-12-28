@@ -140,9 +140,18 @@ test("recommends the MONAT home-care shelf and books the consult from it", async
   assert.ok(homeCare.length > 0, 'the home-care section sits before the booking form');
   assert.match(homeCare, /Уход не заканчивается/);
   assert.match(homeCare, /MONAT/);
+  assert.match(
+    homeCare,
+    /Я работаю с профессиональными средствами MONAT, но не ограничиваюсь одним брендом\./,
+  );
+  assert.match(homeCare, /Для меня главное — не бренд, а то, насколько средство подходит именно вам\./);
+  assert.doesNotMatch(homeCare, /Показываю линейку/);
   assert.match(homeCare, /IR Clinical™ Hair Thinning Defense Serum/);
   assert.match(homeCare, /REJUVENIQE® Oil/);
   assert.match(homeCare, /БАД\. Не является лекарственным средством/);
+  // the storefront button points at Olga's MONAT Market Partner shop
+  assert.match(homeCare, /href="https:\/\/olgazhgirova\.mymonat\.com"/);
+  assert.match(homeCare, /Магазин MONAT/);
   // the closing CTA jumps to the form and preselects the consult there
   assert.match(homeCare, /href="#booking"/);
   assert.match(homeCare, /Записаться на подбор ухода/);
@@ -152,9 +161,125 @@ test("recommends the MONAT home-care shelf and books the consult from it", async
   const en = await (await render("/?lang=en")).text();
   const enProducts = en.slice(en.indexOf('id="home-care"'), en.indexOf('id="booking"'));
   assert.match(enProducts, new RegExp(`Care doesn${ap}t stop`));
+  assert.match(
+    enProducts,
+    new RegExp(`I work with professional MONAT products, but I don${ap}t limit myself to one brand`),
+  );
+  assert.match(enProducts, /href="https:\/\/olgazhgirova\.mymonat\.com"/);
+  assert.match(enProducts, /MONAT store/);
   assert.match(enProducts, new RegExp(`Don${ap}t build a routine by guesswork`));
   assert.match(enProducts, /Book the care consult/);
   assert.match(en, /Home care routine/);
+});
+
+test("publishes canonical, hreflang, social cards, and schema.org data", async () => {
+  const restore = withEnv({ SITE_URL: "https://oz-spa.example" });
+  try {
+    const html = await (await render()).text();
+    assert.match(html, /<title>OZ SPA — трихолог в Canoga Park, Los Angeles<\/title>/);
+    assert.match(html, /<meta name="description" content="Трихолог Ольга Жгирова[^"]*"/);
+    assert.match(html, /<meta name="keywords" content="[^"]*Canoga Park[^"]*"/);
+    assert.match(html, /<meta name="robots" content="index, follow"/);
+    assert.match(html, /<meta name="googlebot" content="[^"]*max-image-preview:large[^"]*"/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/oz-spa\.example">/);
+    assert.match(html, /<link rel="alternate" href="https:\/\/oz-spa\.example" hreflang="ru">/);
+    assert.match(html, /<link rel="alternate" href="https:\/\/oz-spa\.example\/\?lang=en" hreflang="en">/);
+    assert.match(html, /<link rel="alternate" href="https:\/\/oz-spa\.example" hreflang="x-default">/);
+    assert.match(html, /<meta property="og:locale" content="ru_RU">/);
+    assert.match(html, /<meta property="og:image" content="https:\/\/oz-spa\.example\/og\.png">/);
+    assert.match(html, /<meta property="og:image:width" content="1200">/);
+    assert.match(html, /<meta property="og:image:height" content="630">/);
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image"/);
+
+    const graph = JSON.parse(
+      html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
+    )["@graph"];
+    const node = (type) => graph.find((entry) => [].concat(entry["@type"]).includes(type));
+    const business = node("HairSalon");
+    assert.ok(business, "the practice is a HealthAndBeautyBusiness / HairSalon");
+    assert.ok([].concat(business["@type"]).includes("HealthAndBeautyBusiness"));
+    assert.equal(business.name, "OZ SPA");
+    assert.equal(business.address.streetAddress, "22122 Sherman Way #104");
+    assert.equal(business.address.addressLocality, "Canoga Park");
+    assert.equal(business.address.postalCode, "91303");
+    assert.ok(business.sameAs.includes("https://olgazhgirova.mymonat.com"));
+    assert.ok(business.sameAs.includes("https://www.instagram.com/olga_zhgirova"));
+    assert.ok(business.hasOfferCatalog.itemListElement.length >= 8);
+    assert.equal(business.founder["@id"], "https://oz-spa.example/#practitioner");
+    assert.equal(node("Person").jobTitle, "Trichologist and hair restoration specialist");
+    assert.equal(node("Person").name, "Olga Zhgirova");
+    assert.deepEqual(node("WebSite").inLanguage, ["ru", "en"]);
+
+    const en = await (await render("/?lang=en")).text();
+    assert.match(en, /<title>OZ SPA — trichologist in Canoga Park, Los Angeles<\/title>/);
+    assert.match(en, /<link rel="canonical" href="https:\/\/oz-spa\.example\/\?lang=en">/);
+    assert.match(en, /<meta property="og:locale" content="en_US">/);
+    assert.match(en, /<main lang="en">/);
+
+    const article = await (await render("/journal/why-hair-loses-freshness")).text();
+    assert.match(
+      article,
+      /<link rel="canonical" href="https:\/\/oz-spa\.example\/journal\/why-hair-loses-freshness">/,
+    );
+    assert.match(
+      article,
+      /<link rel="alternate" href="https:\/\/oz-spa\.example\/journal\/why-hair-loses-freshness\?lang=en" hreflang="en">/,
+    );
+    const posting = JSON.parse(
+      article.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
+    );
+    assert.equal(posting["@type"], "BlogPosting");
+    assert.match(posting.headline, /Почему волосы быстро теряют свежесть/);
+    assert.equal(posting.author["@type"], "Person");
+    assert.equal(posting.publisher.name, "OZ SPA");
+
+    const articleEn = await (await render("/journal/why-hair-loses-freshness?lang=en")).text();
+    assert.match(
+      articleEn,
+      /<link rel="canonical" href="https:\/\/oz-spa\.example\/journal\/why-hair-loses-freshness\?lang=en">/,
+    );
+    assert.match(articleEn, /<main class="article-page" lang="en">/);
+
+    const privacy = await (await render("/privacy")).text();
+    assert.match(privacy, /<link rel="canonical" href="https:\/\/oz-spa\.example\/privacy">/);
+  } finally {
+    restore();
+  }
+});
+
+test("serves a multilingual sitemap and a crawler policy that blocks admin paths", async () => {
+  const restore = withEnv({ SITE_URL: "https://oz-spa.example" });
+  try {
+    const sitemap = await render("/sitemap.xml");
+    assert.equal(sitemap.status, 200);
+    assert.match(sitemap.headers.get("content-type") ?? "", /^application\/xml\b/i);
+    const xml = await sitemap.text();
+    assert.match(xml, /<loc>https:\/\/oz-spa\.example\/<\/loc>/);
+    assert.match(xml, /<loc>https:\/\/oz-spa\.example\/journal\/why-hair-loses-freshness<\/loc>/);
+    assert.match(xml, /<loc>https:\/\/oz-spa\.example\/privacy<\/loc>/);
+    assert.match(
+      xml,
+      /<xhtml:link rel="alternate" hreflang="en" href="https:\/\/oz-spa\.example\/\?lang=en" \/>/,
+    );
+    // every journal article in the bundled catalog is listed
+    const catalog = JSON.parse(readFileSync(new URL("../content/journal.json", import.meta.url), "utf8"));
+    for (const article of catalog.articles) {
+      assert.ok(xml.includes(`<loc>https://oz-spa.example/journal/${article.slug}</loc>`), article.slug);
+    }
+
+    const robots = await render("/robots.txt");
+    assert.equal(robots.status, 200);
+    const text = await robots.text();
+    assert.match(text, /User-Agent: \*/);
+    assert.match(text, /Allow: \//);
+    assert.match(text, /Disallow: \/api\//);
+    assert.match(text, /Disallow: \/booking\//);
+    assert.match(text, /Disallow: \/journal\/admin/);
+    assert.match(text, /Host: oz-spa\.example/);
+    assert.match(text, /Sitemap: https:\/\/oz-spa\.example\/sitemap\.xml/);
+  } finally {
+    restore();
+  }
 });
 
 test("renders a full journal article page from content/journal.json", async () => {

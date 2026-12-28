@@ -152,10 +152,10 @@ const copy = {
       title: "Уход не заканчивается",
       titleEm: "в кресле.",
       aside:
-        "Показываю линейку MONAT, с которой работаю. Но это не каталог: набор и порядок собираю под вашу кожу головы и длину — иначе те же средства просто не сработают.",
+        "Я работаю с профессиональными средствами MONAT, но не ограничиваюсь одним брендом. В зависимости от состояния кожи головы, структуры волос и конкретной проблемы я подбираю уход из разных профессиональных линий. Для меня главное — не бренд, а то, насколько средство подходит именно вам.",
       monatNote:
         "Собрать заказ можно через меня: подскажу, что взять сразу, а что отложить — и в каком объёме.",
-      monatLink: "Страница MONAT",
+      monatLink: "Магазин MONAT",
       ctaTitle: "Не собирайте ритуал вслепую.",
       ctaText:
         "На консультации по домашнему уходу смотрю состояние кожи головы и длины, разбираю то, чем пользуетесь сейчас, и собираю схему: что, в каком порядке и как часто. Можно прийти со своими средствами — честно скажу, что оставить.",
@@ -321,10 +321,10 @@ const copy = {
       title: "Care doesn't stop",
       titleEm: "in the chair.",
       aside:
-        "The MONAT range I work with — but this is not a catalogue: the picks and the order are built around your scalp and your lengths, or the same products simply won't work.",
+        "I work with professional MONAT products, but I don't limit myself to one brand. Depending on your scalp condition, hair structure, and the specific concern, I build a routine from different professional lines. What matters to me isn't the brand — it's how well the product suits you.",
       monatNote:
         "You can order through me: I'll tell you what to take right away, what can wait, and in what size.",
-      monatLink: "MONAT site",
+      monatLink: "MONAT store",
       ctaTitle: "Don't build a routine by guesswork.",
       ctaText:
         "At the home-care consult I look at your scalp and lengths, go through what you use now, and build the routine: which products, in what order, how often. Bring your current shelf — I'll tell you honestly what to keep.",
@@ -1523,7 +1523,7 @@ export default function Home({
   };
 
   return (
-    <main>
+    <main lang={language}>
       <SiteHeader
         onHome
         language={language}

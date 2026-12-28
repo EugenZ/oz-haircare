@@ -18,9 +18,9 @@ export type ProductStep = {
   items: ProductItem[];
 };
 
-// Replace with Olga's MONAT Market Partner storefront before launch
-// (same pattern as the placeholder Instagram links — see AGENTS.md).
-export const MONAT_SHOP_HREF = "https://monatglobal.com/products/";
+// Olga's MONAT Market Partner storefront. Kept in one place so the home-care
+// shelf and the structured data (lib/seo.ts) never point at different shops.
+export const MONAT_SHOP_HREF = "https://olgazhgirova.mymonat.com";
 
 export const PRODUCT_STEPS: ProductStep[] = [
   {
