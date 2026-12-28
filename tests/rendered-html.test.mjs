@@ -98,7 +98,7 @@ test("server-renders the bilingual ROOT / RITUAL site", async () => {
   assert.match(html, /id="services"/);
   assert.match(html, /id="gallery"/);
   assert.match(html, /id="journal"/);
-  assert.match(html, /id="home-care"/);
+  assert.doesNotMatch(html, /id="home-care"/);
   assert.match(html, /id="booking"/);
   assert.match(html, /class="booking-form"/);
   assert.match(html, /22122 Sherman Way #104, Canoga Park, CA 91303/);
@@ -134,41 +134,18 @@ test("renders the before/after gallery from local photos with aligned alt texts"
   }
 });
 
-test("recommends the MONAT home-care shelf and books the consult from it", async () => {
+test("no longer renders the home-care section; the consult stays bookable", async () => {
   const html = await (await render()).text();
-  const homeCare = html.slice(html.indexOf('id="home-care"'), html.indexOf('id="booking"'));
-  assert.ok(homeCare.length > 0, 'the home-care section sits before the booking form');
-  assert.match(homeCare, /Уход не заканчивается/);
-  assert.match(homeCare, /MONAT/);
-  assert.match(
-    homeCare,
-    /Я работаю с профессиональными средствами MONAT, но не ограничиваюсь одним брендом\./,
-  );
-  assert.match(homeCare, /Для меня главное — не бренд, а то, насколько средство подходит именно вам\./);
-  assert.doesNotMatch(homeCare, /Показываю линейку/);
-  assert.match(homeCare, /IR Clinical™ Hair Thinning Defense Serum/);
-  assert.match(homeCare, /REJUVENIQE® Oil/);
-  assert.match(homeCare, /БАД\. Не является лекарственным средством/);
-  // the storefront button points at Olga's MONAT Market Partner shop
-  assert.match(homeCare, /href="https:\/\/olgazhgirova\.mymonat\.com"/);
-  assert.match(homeCare, /Магазин MONAT/);
-  // the closing CTA jumps to the form and preselects the consult there
-  assert.match(homeCare, /href="#booking"/);
-  assert.match(homeCare, /Записаться на подбор ухода/);
+  assert.doesNotMatch(html, /id="home-care"/);
+  assert.doesNotMatch(html, /href="#home-care"/);
+  assert.doesNotMatch(html, /Уход не заканчивается|Магазин MONAT|Записаться на подбор ухода/);
+  // The 30-minute consult remains an option in the booking form.
   assert.match(html, /Подбор домашнего ухода/);
 
-  const ap = "(?:'|&#x27;)";
   const en = await (await render("/?lang=en")).text();
-  const enProducts = en.slice(en.indexOf('id="home-care"'), en.indexOf('id="booking"'));
-  assert.match(enProducts, new RegExp(`Care doesn${ap}t stop`));
-  assert.match(
-    enProducts,
-    new RegExp(`I work with professional MONAT products, but I don${ap}t limit myself to one brand`),
-  );
-  assert.match(enProducts, /href="https:\/\/olgazhgirova\.mymonat\.com"/);
-  assert.match(enProducts, /MONAT store/);
-  assert.match(enProducts, new RegExp(`Don${ap}t build a routine by guesswork`));
-  assert.match(enProducts, /Book the care consult/);
+  assert.doesNotMatch(en, /id="home-care"/);
+  assert.doesNotMatch(en, /href="#home-care"/);
+  assert.doesNotMatch(en, /Care doesn|MONAT store|Book the care consult/);
   assert.match(en, /Home care routine/);
 });
 

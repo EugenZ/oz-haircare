@@ -13,11 +13,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { HomeCareSection } from "@/app/home-care-section";
 import { SiteBrand } from "@/app/site-brand";
 import { SiteHeader, siteHeaderCopy } from "@/app/site-header";
 import type { JournalArticle } from "@/lib/articles";
-import { MONAT_SHOP_HREF, PRODUCT_STEPS } from "@/lib/home-care";
 import { homeHref, journalArticlePath, localizeArticle, privacyHref } from "@/lib/i18n";
 import { ADDRESS, ADDRESS_MAPS_URL } from "@/lib/messages";
 import { SERVICES, formatDuration, serviceMinutes } from "@/lib/services";
@@ -146,20 +144,6 @@ const copy = {
       read: "Читать статью",
       prevArticle: "Предыдущая статья",
       nextArticle: "Следующая статья",
-    },
-    homeCare: {
-      label: "Домашний уход",
-      title: "Уход не заканчивается",
-      titleEm: "в кресле.",
-      aside:
-        "Я работаю с профессиональными средствами MONAT, но не ограничиваюсь одним брендом. В зависимости от состояния кожи головы, структуры волос и конкретной проблемы я подбираю уход из разных профессиональных линий. Для меня главное — не бренд, а то, насколько средство подходит именно вам.",
-      monatNote:
-        "Собрать заказ можно через меня: подскажу, что взять сразу, а что отложить — и в каком объёме.",
-      monatLink: "Магазин MONAT",
-      ctaTitle: "Не собирайте ритуал вслепую.",
-      ctaText:
-        "На консультации по домашнему уходу смотрю состояние кожи головы и длины, разбираю то, чем пользуетесь сейчас, и собираю схему: что, в каком порядке и как часто. Можно прийти со своими средствами — честно скажу, что оставить.",
-      ctaButton: "Записаться на подбор ухода",
     },
     booking: {
       label: "Запись на встречу",
@@ -315,20 +299,6 @@ const copy = {
       read: "Read article",
       prevArticle: "Previous article",
       nextArticle: "Next article",
-    },
-    homeCare: {
-      label: "Home care",
-      title: "Care doesn't stop",
-      titleEm: "in the chair.",
-      aside:
-        "I work with professional MONAT products, but I don't limit myself to one brand. Depending on your scalp condition, hair structure, and the specific concern, I build a routine from different professional lines. What matters to me isn't the brand — it's how well the product suits you.",
-      monatNote:
-        "You can order through me: I'll tell you what to take right away, what can wait, and in what size.",
-      monatLink: "MONAT store",
-      ctaTitle: "Don't build a routine by guesswork.",
-      ctaText:
-        "At the home-care consult I look at your scalp and lengths, go through what you use now, and build the routine: which products, in what order, how often. Bring your current shelf — I'll tell you honestly what to keep.",
-      ctaButton: "Book the care consult",
     },
     booking: {
       label: "Book a visit",
@@ -983,8 +953,6 @@ const certificates: AboutPhoto[] = [
   },
 ];
 
-const homeCareConsult = SERVICES.find((service) => service.id === "home-care");
-
 function toISODate(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -1299,16 +1267,6 @@ export default function Home({
     const gap = 18;
     const step = (card?.offsetWidth ?? el.clientWidth) + gap;
     el.scrollBy({ left: direction * step, behavior: "smooth" });
-  };
-
-  // The home-care CTA scrolls to the booking form, clears any previous
-  // confirmation, and preselects the consult; `selectedService` stores the
-  // localized label shown in the form.
-  const pickHomeCare = () => {
-    setSubmitted(false);
-    setSubmitError(null);
-    setSubmittedWithEmail(false);
-    if (homeCareConsult) setSelectedService(homeCareConsult.title[language]);
   };
 
   const t = copy[language];
@@ -1969,14 +1927,6 @@ export default function Home({
           </div>
         </div>
       </section>
-
-      <HomeCareSection
-        language={language}
-        copy={t.homeCare}
-        steps={PRODUCT_STEPS}
-        shopHref={MONAT_SHOP_HREF}
-        onBookConsult={pickHomeCare}
-      />
 
       <section className="booking section-pad" id="booking">
         <div className="booking-heading">

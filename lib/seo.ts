@@ -5,7 +5,6 @@
 // structured data all resolve against it. The fallback is the live domain, so
 // a missing variable degrades to the correct public URLs rather than localhost.
 import { envValue } from "./env";
-import { MONAT_SHOP_HREF } from "./home-care";
 import { journalArticlePath, type ArticleLanguage } from "./i18n";
 import { PRACTICE_NAME } from "./messages";
 import { SERVICES } from "./services";
@@ -13,6 +12,8 @@ import { SERVICES } from "./services";
 export const SITE_ORIGIN_FALLBACK = "https://oz-haircare.com";
 export const SITE_NAME = PRACTICE_NAME;
 export const INSTAGRAM_URL = "https://www.instagram.com/olga_zhgirova";
+// Olga's MONAT Market Partner storefront, kept in structured data as a profile.
+export const MONAT_SHOP_URL = "https://olgazhgirova.mymonat.com";
 export const PRACTITIONER_NAME: Record<ArticleLanguage, string> = {
   ru: "Ольга Жгирова",
   en: "Olga Zhgirova",
@@ -163,7 +164,7 @@ export function homeJsonLd(): JsonLdValue {
         ],
         founder: { "@id": personId },
         employee: { "@id": personId },
-        sameAs: [INSTAGRAM_URL, MONAT_SHOP_HREF],
+        sameAs: [INSTAGRAM_URL, MONAT_SHOP_URL],
         hasOfferCatalog: {
           "@type": "OfferCatalog",
           name: "Treatments",
