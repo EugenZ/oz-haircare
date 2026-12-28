@@ -13,6 +13,9 @@ Drizzle (Postgres/Neon) database.
   live build, `DESIGN.md` documents brand rules, `manifest.json` is the schema.
 - `db/` — `schema.ts` (Drizzle `pg-core`; ships a `bookings` table for the booking form) + `index.ts` (`getDb()`, a Neon Postgres client via `@neondatabase/serverless`, configured from `DATABASE_URL`/`PG*` env, graceful when unset).
 - `app/api/bookings/route.ts` — `POST` validates (phone OR Instagram via `contactType`, optional email), stores the request as `pending` and emails Olga a manage link + the client "request received"; no Calendar event yet. `GET` (admin inbox) needs `Bearer $ADMIN_API_TOKEN`. Lifecycle lives in `lib/bookings.ts`: Olga confirms / declines / proposes another time on `app/booking/manage` (form POSTs to `app/api/bookings/[id]/{confirm,decline,propose}`); the client accepts / declines a proposal on `app/booking/view` (`[id]/respond`). Confirmation creates the Google Calendar event (`lib/google.ts`, idempotent event id), emails the client an `.ics` (`lib/email.ts`, Resend attachments, UTC times; `[id]/ics` for Apple) and queues SMS / Instagram text in the `outbox` table, which Olga's iPhone Shortcut drains via `app/api/outbox/{claim,[id]/ack}` (`lib/outbox.ts`, `Bearer $OUTBOX_API_TOKEN`; see `docs/IPHONE_SHORTCUTS.md`). Only confirmed bookings (plus Google busy time) block a slot. Tokens are random, stored as SHA-256 hashes; GET pages never mutate.
+- `app/sitemap.ts` / `app/robots.ts` — metadata routes for search engines;
+  `lib/seo.ts` — canonical origin (`SITE_URL`), home/journal metadata copy, and
+  schema.org JSON-LD. `app/json-ld.tsx` renders it safely.
 - `examples/d1/` — opt-in D1 sample. `worker/index.ts` — Worker entry. `tests/` —
   `rendered-html.test.mjs`. `public/` — static assets. `.openai/hosting.json` —
   optional D1/R2 bindings.

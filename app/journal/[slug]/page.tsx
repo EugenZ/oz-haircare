@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleBody } from "../article-body";
 import { ArticleShell } from "../article-shell";
+import { JsonLd } from "../../json-ld";
 import {
   homeHref,
   journalArticlePath,
@@ -11,6 +12,7 @@ import {
   type ArticleLanguage,
 } from "@/lib/i18n";
 import { readJournalCatalog } from "@/lib/journal-catalog";
+import { OG_IMAGE, SITE_NAME, articleAlternates, articleJsonLd } from "@/lib/seo";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -28,16 +30,25 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   }
   const lang = pickArticleLanguage((await searchParams).lang);
   const { title, text: description } = localizeArticle(article, lang);
+  const path = journalArticlePath(slug, lang);
   return {
     title: `${title} · OZ SPA`,
     description,
-    alternates: {
-      languages: { ru: journalArticlePath(slug, "ru"), en: journalArticlePath(slug, "en") },
-    },
+    alternates: articleAlternates(slug, lang),
     openGraph: {
       title: `${title} · OZ SPA`,
       description,
       type: "article",
+      siteName: SITE_NAME,
+      locale: lang === "en" ? "en_US" : "ru_RU",
+      url: path,
+      images: [OG_IMAGE],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${title} · OZ SPA`,
+      description,
+      images: [OG_IMAGE.url],
     },
   };
 }
@@ -90,6 +101,15 @@ export default async function JournalArticlePage({ params, searchParams }: Props
 
   return (
     <ArticleShell slug={slug} lang={lang}>
+      <JsonLd
+        data={articleJsonLd({
+          slug,
+          language: content.lang,
+          title: content.title,
+          description: content.text,
+          section: content.tag,
+        })}
+      />
       <article className="article-read">
         {content.lang !== lang && (
           <p className="article-language-note" role="note">
